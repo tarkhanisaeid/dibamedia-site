@@ -6,6 +6,7 @@
 
 ```
 wrangler.jsonc      تنظیمات استقرار روی Cloudflare Workers
+src/index.js        نقطه ورود Worker؛ همه درخواست‌ها را به ASSETS می‌دهد
 public/             تمام فایل‌های منتشرشده
   index.html        نسخه فارسی (RTL)
   en/index.html     نسخه انگلیسی (LTR)
