@@ -48,6 +48,15 @@ python3 -m http.server 8080
 npx wrangler pages deploy . --project-name=dibamedia
 ```
 
+## استقرار خودکار با GitHub Actions
+
+فایل `.github/workflows/deploy.yml` آماده است. در تنظیمات مخزن → **Settings → Secrets and variables → Actions** دو مقدار را اضافه کنید:
+
+- `CLOUDFLARE_API_TOKEN` — توکن با دسترسی *Cloudflare Pages: Edit*
+- `CLOUDFLARE_ACCOUNT_ID` — شناسه حساب (در داشبورد Cloudflare، صفحه Workers & Pages)
+
+پس از افزودن، هر push روی `main` سایت را روی پروژه Pages با نام `dibamedia` منتشر می‌کند. تا وقتی این دو مقدار ثبت نشده باشند، مرحله انتشار بی‌صدا رد می‌شود و بیلد خطا نمی‌دهد.
+
 ## نکته محتوایی
 
 اعداد سه‌ساله در سایت «هدف» معرفی شده‌اند، نه تعهد نتیجه؛ این جمله در بخش عضویت و پاورقی آمده است. مدل مالی داخلی، برآورد هزینه‌ها، سقف حمایت و آمارهای تأییدنشده صنعت عمداً در سایت عمومی منتشر نشده‌اند.
