@@ -33,7 +33,7 @@ python3 -m http.server 8080
 - **ایمیل تماس:** در تگ `<body>` هر دو صفحه، صفت `data-contact-email` را عوض کنید. لینک ایمیل و فرم به‌طور خودکار از همان مقدار ساخته می‌شوند.
 - **متن‌ها:** مستقیم در `public/index.html` و `public/en/index.html` ویرایش می‌شوند. اگر متنی را در یک زبان تغییر دادید، نسخه زبان دیگر را هم به‌روز کنید.
 - **رنگ‌ها و فونت:** متغیرهای `:root` در `public/assets/css/styles.css`. پالت از لوگو گرفته شده است: مشکی `#080A09`، فیروزه‌ای `#12B3A1`، طلایی `#C9962A`.
-- **دامنه:** نشانی‌های `dibamedia.pages.dev` در `sitemap.xml`، `robots.txt` و تگ‌های `canonical`/`og:` هر دو صفحه پس از اتصال دامنه نهایی جایگزین شوند.
+- **دامنه:** نشانی فعلی `https://dibamedia-site.tarkhan-saeid.workers.dev` در `sitemap.xml`، `robots.txt`، JSON-LD و تگ‌های `canonical`/`og:` هر دو صفحه ثبت شده است. اگر دامنهٔ اختصاصی وصل شد، همان‌ها را با یک `sed` جایگزین کنید.
 
 ## استقرار روی Cloudflare Workers
 

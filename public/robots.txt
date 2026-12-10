@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://dibamedia.pages.dev/sitemap.xml
+Sitemap: https://dibamedia-site.tarkhan-saeid.workers.dev/sitemap.xml
