@@ -387,7 +387,13 @@ html[lang="fa"] .goal-grid strong { font-family: var(--sans); font-weight: 700; 
 .faq details p { padding-bottom: 24px; color: var(--text-2); font-size: .92rem; line-height: 1.95; max-width: 72ch; }
 
 /* join */
-.join { border-top: 1px solid var(--line-dark); }
+.join { border-top: 1px solid var(--line-dark); position: relative; overflow: hidden; }
+.join::before {
+  content: ""; position: absolute; inset-block-start: -20%; inset-inline-end: -10%;
+  width: 55vw; height: 55vw; max-width: 720px; max-height: 720px; pointer-events: none;
+  background: radial-gradient(circle, rgba(18, 179, 161, .13), transparent 68%);
+}
+.join .wrap { position: relative; }
 .join .num { margin-bottom: 10px; }
 .join h2 { font-size: clamp(1.6rem, 3vw, 2.4rem); color: #F2F5F2; margin-bottom: 20px; max-width: 18ch; }
 .join .lede { color: #A9B2AC; margin-top: 0; }
