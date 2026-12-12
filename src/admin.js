@@ -1,3 +1,4 @@
+import { editorView } from './editor-view.js';
 import { identity } from './auth.js';
 const headers = {'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",'Referrer-Policy':'no-referrer'};
 const escape = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -7,6 +8,10 @@ export async function admin(request,env) {
   if (!user) return page('<h1>دسترسی محدود</h1><p>ورود معتبر و مجوز فعال مدیریت لازم است.</p>',403);
   const path = new URL(request.url).pathname;
   if (request.method !== 'GET') return new Response(null,{status:405,headers:{...headers,Allow:'GET'}});
+  if (path === '/admin/content') {
+    try { return page(await editorView(env.CMS_DB,new URL(request.url).searchParams.get('lang')||'fa')); }
+    catch { return page('<h1>خطا در دریافت محتوا</h1>',503); }
+  }
   if (path !== '/admin' && path !== '/admin/') return page('<h1>صفحه یافت نشد</h1>',404);
   try {
     const results = await env.CMS_DB.batch([
@@ -16,6 +21,6 @@ export async function admin(request,env) {
       env.CMS_DB.prepare("SELECT COUNT(*) AS n FROM content WHERE published IS NOT NULL")
     ]);
     const labels=['بخش‌های فارسی','بخش‌های انگلیسی','رسانه‌ها','بخش‌های منتشرشده'];
-    return page('<h1>دیبامدیا | پنل مدیریت</h1><p>'+escape(user.email)+' — '+escape(user.role)+'</p><h2>داشبورد محتوا</h2><div class="grid">'+labels.map((label,i)=>'<article>'+label+'<strong>'+escape(results[i].results[0].n)+'</strong></article>').join('')+'</div><h2>مدیریت سایت</h2><p>نسخه اولیه؛ فقط مشاهده آمار. ویرایش و انتشار هنوز فعال نیست.</p><a href="/">مشاهده سایت عمومی</a>');
+    return page('<h1>دیبامدیا | پنل مدیریت</h1><p>'+escape(user.email)+' — '+escape(user.role)+'</p><h2>داشبورد محتوا</h2><div class="grid">'+labels.map((label,i)=>'<article>'+label+'<strong>'+escape(results[i].results[0].n)+'</strong></article>').join('')+'</div><h2>مدیریت سایت</h2><p>نسخه اولیه؛ فقط مشاهده آمار. ویرایش و انتشار هنوز فعال نیست.</p><a href="/admin/content">مدیریت محتوای فارسی و انگلیسی</a> | <a href="/">مشاهده سایت عمومی</a>');
   } catch {return page('<h1>خطا در دریافت اطلاعات</h1>',503);}
 }
