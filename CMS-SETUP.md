@@ -1,31 +1,42 @@
-# CMS development — setup and revision engine
+# Diba Media CMS — independent admin
 
-Legacy configuration (superseded by planned independent login): read-only dashboard at /admin. For the old approach, configure a Cloudflare Access application covering the admin routes on a supported hostname, with a restricted identity policy. Set ACCESS_ISSUER to the exact HTTPS team issuer (no trailing slash) and ACCESS_AUD to the application audience. Add approved lowercase email addresses to the existing editors table with the appropriate role. Do not commit credentials. Missing settings, invalid tokens and inactive users fail closed. No write endpoints exist yet.
+No external identity provider, payment card, or additional paid service is required.
+The first release supports a single administrator using a dedicated high-entropy
+access key. The existing D1 content, revisions, audit and media tables remain intact.
 
-Acceptance checks: public / and /en/ unchanged; anonymous /admin denied or redirected by Access; forged JWT denied; expired or wrong-audience JWT denied; inactive editor denied; authorized editor sees database counts; POST /admin denied; dashboard responses not cached. Test in an isolated preview before merging. Do not enable paid services without approval.
+## Configure the admin
 
-## Content revision engine (development)
+Set a Worker secret named `CMS_ADMIN_KEY` using a cryptographically generated
+32-byte random value encoded as 64 lowercase hexadecimal characters.
+Do not put it in Git, a URL, logs, a plain environment variable, or a public file.
+Use the Cloudflare Worker secret setting (not account-level Secrets Store).
+Keep the key in a password manager and never reuse another service's password.
 
-The existing D1 tables are sufficient; this change requires no database migration.
-`saveDraft` creates a new draft revision; `publishContent` copies the validated
-draft to public content for administrators only; `restoreRevision` creates a new
-draft from a historical snapshot without changing public content. The content,
-revision snapshot, and audit row are committed in one D1 batch, guarded by the
-expected revision. A conflict returns `{saved:false}`. Revisions include a
-baseline (first observed state) and all subsequent changes.
+Navigate to `/admin` over HTTPS, paste the key, and sign in. The session cookie
+is signed, host-bound, Secure, HttpOnly, SameSite=Strict, and expires after two
+hours. All mutations require a matching Origin and session-specific CSRF token.
+Logout clears the local cookie. Rotating the Worker secret invalidates all
+existing sessions, including any copied session cookie. If a device or key is
+lost, rotate the secret and sign in again. There is no self-service password
+reset, team account management, or server-side per-session revocation in this
+single-admin release.
 
-The authenticated history view is at
-`/admin/history?lang=fa&section=hero` (or `en`); it is read-only. All mutation
-functions are still internal. Do not expose write routes or merge to production
-until independent login (without Zero Trust), CSRF protection, and end-to-end
-acceptance tests are complete. The legacy Access setup above is not usable until
-Access is enabled.
+## Content workflow
 
-Run `node --test tests/*.test.mjs` on Node.js 24+ (Node SQLite required).
-The automated lifecycle tests use an in-memory SQLite adapter for the existing
-D1 schema. They validate SQL and transactional behavior locally, not a live
-Cloudflare runtime or real identity provider.
+- `/admin/content?lang=fa` and `?lang=en`: edit the selected language.
+- Save the form as a draft, then publish the saved draft separately.
+- Empty fields use the original static site copy.
+- History: `/admin/history?lang=fa&section=hero`. Restore creates a new draft;
+  the current public version stays unchanged until explicitly published.
+- Each mutation uses a revision check and an atomic D1 batch with an audit entry.
+- The existing first-release schema needs no migration.
+- No database changes or public deployment should be performed for test data.
 
-The homepage and admin paths use selective `assets.run_worker_first` routing.
-Static media and styles still use asset-first routing. Dynamic homepage requests
-count against the existing Worker allowance; review quotas before deployment.
+## Tests and deployment
+
+Run `node --test tests/*.test.mjs` with Node 24+. Includes an in-memory SQLite
+adapter and HTTP-level login, session, CSRF, save, publish, restore, and logout
+tests. Test the version preview before changing production traffic.
+The homepage and admin routes use selective worker-first routing. Static media
+and styles remain asset-first. Dynamic requests count against the existing Worker
+allowance. No paid services are to be enabled.
