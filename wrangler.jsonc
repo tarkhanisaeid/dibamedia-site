@@ -10,5 +10,12 @@
   },
   "observability": {
     "enabled": true
-  }
+  },
+  "d1_databases": [
+    {
+      "binding": "CMS_DB",
+      "database_name": "dibamedia-cms",
+      "database_id": "7d38f4c1-42a1-45a8-b36a-0e9a9c908e4a"
+    }
+  ]
 }
