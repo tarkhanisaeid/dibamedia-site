@@ -34,6 +34,20 @@ test('anonymous reads redirect and mutations fail without a session',async()=>{
  assert.equal((await post(env,'/admin/save',{})).status,403);
  assert.equal((await call(env,'/admin',{headers:{Cookie:'__Host-diba_admin=malformed'}})).status,303);
 });
+test('admin form pages preserve real same-origin POST Origin headers',async()=>{
+ const {db}=setup();
+ const env={...env0,CMS_ADMIN_KEY:key,CMS_DB:db};
+ const login=await call(env,'/admin/login');
+ assert.equal(login.headers.get('Referrer-Policy'),'same-origin');
+ assert.match(await login.text(),/<form method="post" action="\/admin\/login"/);
+ const {cookie}=await signIn(env);
+ for(const path of ['/admin','/admin/content?lang=fa','/admin/content?lang=en']){
+  const page=await call(env,path,{headers:{Cookie:cookie}});
+  assert.equal(page.status,200);
+  assert.equal(page.headers.get('Referrer-Policy'),'same-origin');
+ }
+ assert.equal((await post(env,'/admin/login',{key},'','null')).status,400);
+});
 test('login rejects invalid key, cross-origin forms and duplicate fields',async()=>{
  const env={...env0,CMS_ADMIN_KEY:key};
  assert.equal((await post(env,'/admin/login',{key:'b8'.repeat(32)})).status,403);
