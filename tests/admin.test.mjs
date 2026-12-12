@@ -6,7 +6,7 @@ test('public routes remain available',async()=>{
  for(const path of ['/','/en/']) assert.equal(await (await worker.fetch(new Request('https://example.test'+path),env)).text(),'public');
 });
 test('admin fails closed without configuration',async()=>{
- for(const path of ['/admin','/admin/','/admin/private']){
+ for(const path of ['/admin','/admin/','/admin/private','/admin/history?lang=fa&section=hero','/admin/content?lang=en']){
  const res=await worker.fetch(new Request('https://example.test'+path),env);
  assert.equal(res.status,403);
  assert.equal(res.headers.get('Cache-Control'),'no-store');
