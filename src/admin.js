@@ -1,4 +1,5 @@
 import { editorView } from './editor-view.js';
+import { historyView } from './history-view.js';
 import { identity } from './auth.js';
 const headers = {'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",'Referrer-Policy':'no-referrer'};
 const escape = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -8,6 +9,15 @@ export async function admin(request,env) {
   if (!user) return page('<h1>دسترسی محدود</h1><p>ورود معتبر و مجوز فعال مدیریت لازم است.</p>',403);
   const path = new URL(request.url).pathname;
   if (request.method !== 'GET') return new Response(null,{status:405,headers:{...headers,Allow:'GET'}});
+  if (path === '/admin/history') {
+    const params=new URL(request.url).searchParams;
+    try {
+      const before=params.has('before')?Number(params.get('before')):Number.MAX_SAFE_INTEGER;
+      return page(await historyView(env.CMS_DB,{locale:params.get('lang')||'fa',section:params.get('section'),actor:user,before}));
+    } catch (error) {
+      return page('<h1>خطا در دریافت تاریخچه</h1>',error instanceof TypeError?400:503);
+    }
+  }
   if (path === '/admin/content') {
     try { return page(await editorView(env.CMS_DB,new URL(request.url).searchParams.get('lang')||'fa')); }
     catch { return page('<h1>خطا در دریافت محتوا</h1>',503); }
