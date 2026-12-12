@@ -1,0 +1,27 @@
+PRAGMA foreign_keys=ON;
+CREATE TABLE IF NOT EXISTS content (
+ id TEXT PRIMARY KEY, locale TEXT NOT NULL CHECK(locale IN ('fa','en')),
+ section TEXT NOT NULL, draft TEXT NOT NULL CHECK(json_valid(draft)),
+ published TEXT CHECK(published IS NULL OR json_valid(published)),
+ revision INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(locale,section)
+);
+CREATE TABLE IF NOT EXISTS revisions (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, content_id TEXT NOT NULL REFERENCES content(id),
+ revision INTEGER NOT NULL, snapshot TEXT NOT NULL CHECK(json_valid(snapshot)),
+ actor TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(content_id,revision)
+);
+CREATE TABLE IF NOT EXISTS media (
+ id TEXT PRIMARY KEY, object_key TEXT NOT NULL UNIQUE, mime TEXT NOT NULL,
+ bytes INTEGER NOT NULL CHECK(bytes>0), alt_fa TEXT NOT NULL DEFAULT '',
+ alt_en TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS editors (
+ email TEXT PRIMARY KEY, role TEXT NOT NULL CHECK(role IN ('admin','editor','author')),
+ active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1))
+);
+CREATE TABLE IF NOT EXISTS audit_log (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, actor TEXT NOT NULL, action TEXT NOT NULL,
+ target TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
