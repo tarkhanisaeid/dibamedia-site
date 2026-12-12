@@ -40,3 +40,11 @@ tests. Test the version preview before changing production traffic.
 The homepage and admin routes use selective worker-first routing. Static media
 and styles remain asset-first. Dynamic requests count against the existing Worker
 allowance. No paid services are to be enabled.
+
+## Production release
+
+Production URL: https://dibamedia-site.tarkhani-saeid.workers.dev/admin
+Version previews are disabled after release to prevent old versions from accepting
+an obsolete access key against the production database. Use an isolated test
+database and distinct access key for a future temporary preview; disable it again
+after testing. Keep the production secret in Cloudflare, not in version control.
