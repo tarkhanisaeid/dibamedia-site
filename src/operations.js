@@ -30,7 +30,11 @@ export async function submitInquiry(request,env){
  const data=await boundedForm(request),locale=data.locale==='en'?'en':'fa';
  if(data.website)return {ok:false,status:400,locale};
  if(data.consent!=='yes'||!valid(markets,data.market)||!valid(assets,data.asset)||!valid(services,data.service)||!valid(rights,data.rights))throw new TypeError('Missing consent or category');
- const name=keyText(data,'name',120,2),organization=keyText(data,'organization',160),email=keyText(data,'email',254,3),phone=keyText(data,'phone',40),description=keyText(data,'description',3500,12);
+ const name=keyText(data,'name',120,2),organization=keyText(data,'organization',160),email=keyText(data,'email',254,3),phone=keyText(data,'phone',40),descriptionRaw=keyText(data,'description',3500,12);
+ const visitor=data.visitor||'general';
+ const roles={owner:'صاحب اثر',project:'صاحب پروژه',investor:'سرمایه‌گذار',manufacturer:'تولیدکننده',buyer:'خریدار محتوا',brand:'برند یا سفارش‌دهنده',partner:'شریک تجاری',institution:'نهاد',expert:'متخصص',general:'عمومی'};
+ if(!valid(roles,visitor))throw new TypeError('Invalid visitor');
+ const description=visitor==='general'?descriptionRaw:('[نوع مراجعه‌کننده: '+roles[visitor]+']\n'+keyText(data,'detail0',300,1)+'\n'+keyText(data,'detail1',300,1)+'\n\n'+descriptionRaw);
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new TypeError('Invalid email');
  if(!env.CMS_ADMIN_KEY||!env.CMS_DB)return {ok:false,status:503,locale};
  const db=env.CMS_DB,id=crypto.randomUUID(),day=new Date().toISOString().slice(0,10),digest=await fingerprint(request,env.CMS_ADMIN_KEY,day);
