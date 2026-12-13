@@ -1,3 +1,4 @@
+import {visitorRoutes,visitorSectionId} from './visitor-copy.js';
 import {cardLabels} from './site-copy.js';
 import {imageSlots,isMediaId} from './media-slots.js';
 const sections = [
@@ -11,7 +12,8 @@ const sections = [
  ['benefits','مزایای عضویت','Benefits',['title','description']],
  ['membership','شروع همکاری','Collaboration',['title','description']],
  ['faq','پرسش‌های متداول','FAQ',['title']],
- ['join','ثبت درخواست همکاری','Application',['title','description']]
+ ['join','ثبت درخواست همکاری','Application',['title','description']],
+ ...visitorRoutes.map(r=>[visitorSectionId(r[0]),'مخاطبان | '+r[1],r[2],['title','kicker','description','note']])
 ];
 export const sectionSchema = Object.freeze(sections.map(([id,fa,en,keys])=>Object.freeze({id,fa,en,keys:Object.freeze(keys),cardKeys:Object.freeze((cardLabels.fa[id]||[]).flatMap((_,i)=>['card_'+(i+1)+'_title','card_'+(i+1)+'_body']))})));
 export const fieldLabels = Object.freeze({kicker:'عنوان کوتاه',title:'تیتر',description:'توضیحات',note:'یادداشت'});

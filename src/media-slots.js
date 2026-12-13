@@ -1,7 +1,9 @@
+import {visitorRoutes,visitorSectionId} from './visitor-copy.js';
 // Optional editorial images; no visual change until an image is published.
 const main=(label,selector,position='after',ratio='16/7')=>({key:'image',label,selector,position,ratio});
 const cards=(selector,labels)=>labels.map((label,i)=>({key:'image_'+(i+1),label,selector,index:i,position:'prepend',ratio:'16/10'}));
 export const imageSlots=Object.freeze({
+ ...Object.fromEntries(visitorRoutes.map(r=>[visitorSectionId(r[0]),[main('تصویر اصلی صفحه مخاطب','.hero-visual','setInnerContent','16/10')]])),
  hero:[main('تصویر اصلی صفحه (زیر معرفی)', '.hero-visual','setInnerContent','16/10')],
  problem:[main('تصویر بخش ضرورت','#problem .sec-head')],
  about:[main('تصویر معرفی','#about .sec-head'),...cards('#about article.card',['شبکه همکاری قراردادی','کاری که انجام می‌دهیم','کاری که نمی‌کنیم'])],

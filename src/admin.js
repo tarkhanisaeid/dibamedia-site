@@ -1,3 +1,4 @@
+import {visitorRoutes} from './visitor-copy.js';
 import { editorView } from './editor-view.js';
 import { historyView } from './history-view.js';
 import { identity, configured, startSession, clearSession, validOrigin, validCsrf } from './auth.js';
@@ -9,7 +10,7 @@ import { checkMedia, listMedia, serveMedia, uploadMedia, esc } from './media.js'
 import { mediaView } from './media-view.js';
 import { page, uiHeaders as headers, uiScript, dashboard } from './admin-ui.js';
 import {renderContent} from './render-content.js';
-import {publicPage} from './public-site.js';
+import {publicPage,visitorPage} from './public-site.js';
 import {updateInquiry,writeUpdate} from './operations.js';
 import {operationsSummary,charts,inquiryView,updatesView} from './operations-view.js';
 import {crm,writeRecord} from './crm.js';
@@ -124,6 +125,7 @@ export async function admin(request,env){
    if(path==='/admin/media')return page(await mediaView(env.CMS_DB,user,{locale:url.searchParams.get('lang'),section:url.searchParams.get('section'),uploaded:url.searchParams.get('uploaded')==='1'}),200,{},user,'media');
    if(path==='/admin/preview'){
      const locale=url.searchParams.get('lang')||'fa';if(!['fa','en'].includes(locale))throw new TypeError('Invalid locale');
+     const visitor=url.searchParams.get('visitor');if(visitor){if(!visitorRoutes.some(r=>r[0]===visitor))throw new TypeError('Invalid visitor');return visitorPage(env.CMS_DB,locale,visitor,{preview:true});}
      const {results}=await env.CMS_DB.prepare('SELECT section,draft FROM content WHERE locale=?').bind(locale).all();
      const raw=await publicPage(env.CMS_DB,locale,{preview:true});
      return renderContent(raw,env.CMS_DB,locale,{preview:true,rows:results.map(row=>({section:row.section,content:JSON.parse(row.draft)}))});

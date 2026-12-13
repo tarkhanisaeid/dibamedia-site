@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {sectionSchema,validateContent} from '../src/content-schema.js';
-test('all eleven sections have unique identifiers',()=>{
- assert.equal(sectionSchema.length,11);
- assert.equal(new Set(sectionSchema.map(s=>s.id)).size,11);
+test('all twenty-one sections have unique identifiers',()=>{
+ assert.equal(sectionSchema.length,21);
+ assert.equal(new Set(sectionSchema.map(s=>s.id)).size,21);
 });
 test('valid bilingual text is preserved',()=>{
  assert.deepEqual(validateContent('hero',{title:'دیبامدیا',description:'Diba Media'}),{title:'دیبامدیا',description:'Diba Media'});

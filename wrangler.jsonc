@@ -17,6 +17,8 @@
       "/admin/*",
       "/media/*",
       "/apply",
+      "/visitors/*",
+      "/en/visitors/*",
       "/track",
       "/fa",
       "/fa/",

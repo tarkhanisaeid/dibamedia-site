@@ -1,3 +1,4 @@
+import {visitorCopy} from './visitor-copy.js';
 // Bilingual defaults; CMS overrides remain independent and are never overwritten.
 const fa={
  hero:{kicker:'توسعه کسب‌وکار صنایع فرهنگی و خلاق',title:'از ارزش خلاقانه تا کسب‌وکار پایدار',description:'دیبامدیا به صاحبان آثار، استودیوها و برندهای فرهنگی کمک می‌کند ایده، شخصیت، محتوا و توان تولید خود را به محصول، درآمد و همکاری تجاری تبدیل کنند؛ در بازار ایران و در بازارهای بین‌المللی.',note:'برای هر اثر، مسیر تجاری متناسب با حقوق، آمادگی محصول و تقاضای واقعی بازار طراحی می‌شود.'},
@@ -25,6 +26,6 @@ const en={
  faq:{title:'Frequently asked questions'},
  join:{title:'Submit your work or business for commercialization',description:'Your application is recorded in Diba Media’s system for review. Submission is not acceptance, a contract or a guarantee of sales.'}
 };
-export const sectionData={fa,en};
+export const sectionData={fa:{...fa,...visitorCopy.fa},en:{...en,...visitorCopy.en}};
 export const cardLabels=Object.fromEntries(Object.entries(sectionData).map(([locale,sections])=>[locale,Object.fromEntries(Object.entries(sections).map(([id,s])=>[id,(s.cards||[]).map(c=>c[0])]))]));
 export const siteCopy=Object.fromEntries(Object.entries(sectionData).map(([locale,sections])=>[locale,Object.fromEntries(Object.entries(sections).map(([id,s])=>[id,{...Object.fromEntries(Object.entries(s).filter(([key])=>key!=='cards')),...Object.fromEntries((s.cards||[]).flatMap(([title,body],i)=>[['card_'+(i+1)+'_title',title],['card_'+(i+1)+'_body',body]]))}]))]));

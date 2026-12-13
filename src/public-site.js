@@ -1,3 +1,5 @@
+import {visitorRoutes,visitorCopy,visitorPath,visitorSectionId} from './visitor-copy.js';
+import {imageMetadata} from './media.js';
 import {sectionData} from './site-copy.js';
 import {publicCss} from './public-style.js';
 import {esc} from './media.js';
@@ -9,30 +11,18 @@ const copy={
 };
 const options=obj=>Object.entries(obj).map(([v,label])=>'<option value="'+esc(v)+'">'+esc(label)+'</option>').join('');
 const pageHeaders={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; font-src 'self'; form-action 'self'; base-uri 'self'; frame-ancestors 'none'",'Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY'};
-function head(locale,title,description,preview=false){
- const t=copy[locale],url=origin+(locale==='fa'?'/':'/en/');
- return '<!doctype html><html lang="'+locale+'" dir="'+(locale==='fa'?'rtl':'ltr')+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+'</title><meta name="description" content="'+esc(description)+'"><meta name="theme-color" content="#102a26"><link rel="icon" href="/assets/img/favicon.png"><link rel="canonical" href="'+url+'"><link rel="alternate" hreflang="fa" href="'+origin+'/"><link rel="alternate" hreflang="en" href="'+origin+'/en/"><meta property="og:type" content="website"><meta property="og:title" content="'+esc(title)+'"><meta property="og:description" content="'+esc(description)+'"><meta property="og:image" content="'+origin+'/assets/img/og.png">'+(preview?'<meta name="robots" content="noindex,nofollow">':'')+'<style>'+publicCss+'</style></head>';
+function head(locale,title,description,preview=false,visitorId=null){
+ const t=copy[locale],url=origin+(visitorId?visitorPath(locale,visitorId):(locale==='fa'?'/':'/en/'));
+ return '<!doctype html><html lang="'+locale+'" dir="'+(locale==='fa'?'rtl':'ltr')+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+'</title><meta name="description" content="'+esc(description)+'"><meta name="theme-color" content="#102a26"><link rel="icon" href="/assets/img/favicon.png"><link rel="canonical" href="'+url+'"><link rel="alternate" hreflang="fa" href="'+origin+(visitorId?visitorPath('fa',visitorId):'/')+'"><link rel="alternate" hreflang="en" href="'+origin+(visitorId?visitorPath('en',visitorId):'/en/')+'"><meta property="og:type" content="website"><meta property="og:title" content="'+esc(title)+'"><meta property="og:description" content="'+esc(description)+'"><meta property="og:image" content="'+origin+'/assets/img/og.png">'+(preview?'<meta name="robots" content="noindex,nofollow">':'')+'<style>'+publicCss+'</style></head>';
 }
 const anchor=(locale)=>locale==='fa'?'/':'/en/';
 const brand=t=>'<a class="brand" href="#top"><img src="/assets/img/mark.png" alt=""><span><strong>'+esc(t.name)+'</strong><small>'+esc(t.sub)+'</small></span></a>';
 const feature=(className,s,i)=>'<article class="feature '+className+'" data-card="'+(i+1)+'"><span class="line-mark" aria-hidden="true"></span><h3 data-field="card_'+(i+1)+'_title">'+esc(s[0])+'</h3><p data-field="card_'+(i+1)+'_body">'+esc(s[1])+'</p></article>';
 const secHead=(s,label)=>'<div class="sec-head"><p class="eyebrow">'+esc(label)+'</p><h2>'+esc(s.title)+'</h2>'+(s.description?'<p class="sec-lede">'+esc(s.description)+'</p>':'')+'</div>';
 const section=(id,className,body)=>'<section class="section '+className+'" id="'+id+'"><div class="wrap">'+body+'</div></section>';
-const visitorRoutes=[
-['owner','صاحب اثر یا IP','Rights holder','معرفی اثر و حقوق قابل عرضه','Present your asset and available rights','sales'],
-['project','صاحب پروژه در حال توسعه','Project developer','معرفی طرح، مرحله توسعه و نیازها','Describe your project, stage and needs','assessment'],
-['investor','سرمایه‌گذار','Investor','معرفی حوزه و ظرفیت سرمایه‌گذاری','Describe investment interests and capacity','partner'],
-['manufacturer','تولیدکننده محصول','Manufacturer','معرفی محصول و حقوق موردنیاز','Describe products and licensing needs','license'],
-['buyer','خریدار یا توزیع‌کننده محتوا','Content buyer or distributor','معرفی نوع محتوا و بازار هدف','Describe content needs and target market','sales'],
-['brand','برند یا سفارش‌دهنده','Brand or commissioner','معرفی سفارش و هدف تجاری','Describe your brief and commercial objective','product'],
-['partner','شریک تجاری','Business partner','معرفی ظرفیت و مدل همکاری','Describe capacity and partnership model','partner'],
-['institution','نهاد یا سازمان','Institution','معرفی برنامه و پیشنهاد مشارکت','Describe your programme and proposal','partner'],
-['expert','متخصص یا ارائه‌دهنده خدمات','Specialist or service provider','معرفی تخصص و نمونه‌کار عمومی','Describe expertise and public portfolio','partner'],
-['research','پژوهشگر یا رسانه','Researcher or media','مشاهده اخبار و اطلاعات منتشرشده','Explore published updates and information','assessment']
-];
 function visitorSection(locale){
  const fa=locale==='fa';
- return section('visitors','alt','<div class="sec-head"><h2>'+(fa?'مسیر همکاری خود را انتخاب کنید':'Choose your collaboration pathway')+'</h2><p class="sec-lede">'+(fa?'برای شروع، نقش و نیاز خود را مشخص کنید.':'Start with your role and business needs.')+'</p></div><div class="card-grid">'+visitorRoutes.map(([id,a,b,d,e])=>'<article class="feature"><h3>'+esc(fa?a:b)+'</h3><p>'+esc(fa?d:e)+'</p><a class="btn" href="'+(id==='research'?'#activity':anchor(locale)+'?visitor='+id+'#join')+'">'+(fa?'ورود به مسیر':'Explore pathway')+'</a></article>').join('')+'</div>');
+ return section('visitors','alt','<div class="sec-head"><h2>'+(fa?'مسیر همکاری خود را انتخاب کنید':'Choose your collaboration pathway')+'</h2><p class="sec-lede">'+(fa?'برای شروع، نقش و نیاز خود را مشخص کنید.':'Start with your role and business needs.')+'</p></div><div class="card-grid">'+visitorRoutes.map(([id,a,b,d,e])=>'<article class="feature"><h3>'+esc(fa?a:b)+'</h3><p>'+esc(fa?d:e)+'</p><a class="btn" href="'+visitorPath(locale,id)+'">'+(fa?'ورود به مسیر':'Explore pathway')+'</a></article>').join('')+'</div>');
 }
 const visitorFields={"owner":[["نام اثر","Asset title"],["مرحله آمادگی و حقوق قابل عرضه","Readiness and available rights"]],"project":[["نام پروژه","Project title"],["مرحله توسعه و منابع موردنیاز","Development stage and resources needed"]],"investor":[["حوزه علاقه‌مندی","Investment interests"],["ظرفیت تقریبی و مدل مشارکت","Indicative capacity and participation model"]],"manufacturer":[["نوع محصول","Product type"],["حقوق و ظرفیت تولید","Rights needed and production capacity"]],"buyer":[["نوع محتوای موردنیاز","Content requirements"],["کانال توزیع و محدوده حقوق","Distribution channels and rights scope"]],"brand":[["موضوع سفارش","Commission brief"],["بودجه تقریبی و زمان‌بندی","Indicative budget and timeline"]],"partner":[["ظرفیت همکاری","Partnership capacity"],["مدل مشارکت","Partnership model"]],"institution":[["نام برنامه","Programme name"],["هدف و ظرفیت مشارکت","Objective and participation capacity"]],"expert":[["تخصص اصلی","Main expertise"],["نمونه‌کار عمومی یا سابقه","Public portfolio or experience"]]};
 function form(locale,t,preview,visitor){
@@ -60,4 +50,22 @@ export async function publicPage(db,locale,options0={}){
 export function inquiryResult(locale,result){
  const t=copy[locale],ok=result.ok,status=result.status,title=ok?t.success:t.fail,desc=ok?t.successDesc:status===429?t.limited:status===503?t.unavailable:t.invalid;
  return new Response(head(locale,t.name+' | '+title,desc,true)+'<body><main class="result-page">'+brand(t)+'<div style="height:22px"></div><h1>'+esc(title)+'</h1><p>'+esc(desc)+'</p>'+(ok?'<p>'+esc(t.code)+': <span class="result-code">'+esc(result.id)+'</span></p>':'')+'<a class="btn" href="'+anchor(locale)+'#join">'+esc(t.back)+'</a>'+(ok?'<p><a href="/track?lang='+locale+'">'+(locale==='fa'?'پیگیری درخواست با کد پرونده':'Track your application')+'</a></p>':'')+'</main></body></html>',{status,headers:{...pageHeaders,'X-Robots-Tag':'noindex,nofollow'}});
+}
+
+// Dedicated bilingual audience pages share the existing intake and CMS workflow.
+export async function visitorPage(db,locale,id,{preview=false}={}){
+ const route=visitorRoutes.find(r=>r[0]===id);
+ if(!route)return new Response('Not found',{status:404});
+ const fa=locale==='fa',t=copy[locale],root=anchor(locale),sectionId=visitorSectionId(id);
+ const row=await db.prepare('SELECT '+(preview?'draft':'published')+' AS value FROM content WHERE locale=? AND section=?').bind(locale,sectionId).first();
+ const custom=row?.value?JSON.parse(row.value):{};
+ const c={...visitorCopy[locale][sectionId],...custom};
+ const image=custom.image?(await imageMetadata(db,[custom.image])).get(custom.image):null;
+ const visual=image?'<figure class="cms-image"><img src="'+(preview?'/admin/media/file/':'/media/')+image.id+'" alt="'+esc(image['alt_'+locale])+'" style="width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:16px">'+(image.object_key?.startsWith('generated/')?'<figcaption>'+ (fa?'تصویر مفهومی':'Concept illustration')+'</figcaption>':'')+'</figure>':'';
+ const other=visitorPath(fa?'en':'fa',id),action=id==='research'?root+'#activity':'#join';
+ const header='<header class="top"><div class="wrap navrow"><a class="brand" href="'+root+'"><img src="/assets/img/mark.png" alt=""><strong>'+esc(t.name)+'</strong></a><nav class="navlinks"><a href="'+root+'#visitors">'+(fa?'همه مسیرها':'All pathways')+'</a><a href="'+root+'#services">'+esc(t.nav[1])+'</a><a href="'+root+'#activity">'+esc(t.nav[4])+'</a></nav><div class="nav-actions"><a class="lang" href="'+(preview?'/admin/preview?lang='+(fa?'en':'fa')+'&amp;visitor='+id:other)+'">'+(fa?'EN':'فارسی')+'</a><a class="btn" href="'+action+'">'+(id==='research'?esc(t.activity):esc(t.start))+'</a></div></div></header>';
+ const hero='<section class="hero"><div class="wrap"><div class="hero-inner"><div class="hero-text"><p class="kicker">'+esc(c.kicker)+'</p><h1>'+esc(c.title)+'</h1><p class="lede">'+esc(c.description)+'</p><div class="hero-cta"><a class="btn btn-gold" href="'+action+'">'+(id==='research'?esc(t.activity):esc(t.start))+'</a><a class="btn on-dark" href="'+root+'#visitors">'+(fa?'تغییر مسیر':'Change pathway')+'</a></div></div><div class="hero-visual">'+visual+'</div></div></div></section>';
+ const guide=section('guidance','alt','<div class="sec-head"><h2>'+(fa?'برای شروع چه چیزهایی آماده کنید؟':'What to prepare')+'</h2><p class="sec-lede">'+esc(c.note)+'</p></div>'+(id==='research'?'': '<div class="card-grid">'+t.steps.slice(0,3).map(([title,body],i)=>feature('path',[title,body],i)).join('')+'</div>'));
+ const join=id==='research'?section('join','','<div class="sec-head"><h2>'+esc(t.activity)+'</h2><p>'+esc(t.activityDesc)+'</p><p><a class="btn" href="'+action+'">'+esc(t.activity)+'</a></p><p><a href="mailto:info@dibamedia.ir">info@dibamedia.ir</a></p></div>'):section('join','dark','<div class="join-grid"><div><div class="sec-head"><h2>'+esc(t.start)+'</h2><p class="sec-lede">'+esc(sectionData[locale].join.description)+'</p></div><p><a href="/track?lang='+locale+'">'+(fa?'پیگیری درخواست قبلی':'Track an existing application')+'</a></p></div>'+form(locale,t,preview,id)+'</div>');
+ return new Response(head(locale,c.title+' | '+t.name,c.description,preview,id)+'<body>'+header+(preview?'<p style="padding:12px;text-align:center;background:#d6ad61">پیش‌نمایش خصوصی — منتشر نشده</p>':'')+'<main>'+hero+guide+join+'</main><footer class="footer"><div class="wrap footer-row"><a href="'+root+'">'+esc(t.name)+'</a><p>'+esc(t.footer)+'</p></div></footer></body></html>',{headers:{...pageHeaders,...(preview?{'X-Robots-Tag':'noindex,nofollow'}:{})}});
 }

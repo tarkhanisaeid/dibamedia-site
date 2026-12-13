@@ -65,5 +65,29 @@ test('image placement renderer uses scoped card index, escaped alt and private p
   const hero=hooks.find(([s])=>s==='.hero-visual')[1];let injected='';hero.element({setInnerContent(html){injected=html;}});
   assert.match(injected,new RegExp('/admin/media/file/'+id));assert.ok(hooks.some(([s])=>s==='head'));
  }finally{delete globalThis.HTMLRewriter;}
- assert.equal(Object.values(imageSlots).reduce((a,x)=>a+x.length,0),30);
+ assert.equal(Object.values(imageSlots).reduce((a,x)=>a+x.length,0),40);
+});
+test('visitor editorial draft, image, publication, locale isolation and restore',async()=>{
+ const {sql,call,post,cookie,csrf,upload}=await setupFlow();await upload();
+ const id=sql.prepare('SELECT id FROM media').get().id;
+ const section='visitor_owner',path='/visitors/owner/',preview='/admin/preview?lang=fa&visitor=owner';
+ const save={locale:'fa',section,revision:'0',csrf,title:'عنوان <اختصاصی>',description:'شرح اختصاصی',kicker:'راهنما',note:'آماده‌سازی',image:id};
+ const get=async(p,auth='')=>call(p,{headers:{Cookie:auth}});
+ assert.equal((await get(preview)).status,303);
+ const editor=await (await get('/admin/content?lang=fa&section='+section,cookie)).text();
+ assert.match(editor,/visitor=owner/);assert.match(editor,/name="image"/);assert.match(editor,new RegExp(id));
+ assert.equal((await post('/admin/save',save,cookie)).status,303);
+ assert.doesNotMatch(await (await get(path)).text(),/عنوان &lt;اختصاصی&gt;/);
+ const draft=await get(preview,cookie);assert.equal(draft.headers.get('X-Robots-Tag'),'noindex,nofollow');
+ const html=await draft.text();assert.match(html,/عنوان &lt;اختصاصی&gt;/);assert.match(html,new RegExp('/admin/media/file/'+id));assert.match(html,/<button disabled>/);
+ assert.equal((await get('/media/'+id)).status,404);
+ assert.equal((await post('/admin/publish',{locale:'fa',section,revision:'1',csrf},cookie)).status,303);
+ const publicHtml=await (await get(path)).text();assert.match(publicHtml,/عنوان &lt;اختصاصی&gt;/);assert.match(publicHtml,new RegExp('/media/'+id));assert.doesNotMatch(publicHtml,/admin\/media\/file/);
+ assert.doesNotMatch(await (await get('/en'+path)).text(),/عنوان &lt;اختصاصی&gt;/);
+ assert.equal((await get('/media/'+id)).status,200);
+ assert.equal((await post('/admin/save',{...save,revision:'2',title:'تغییر',image:''},cookie)).status,303);
+ assert.equal((await post('/admin/publish',{locale:'fa',section,revision:'3',csrf},cookie)).status,303);
+ assert.equal((await get('/media/'+id)).status,404);
+ assert.equal((await post('/admin/restore',{locale:'fa',section,revision:'4',targetRevision:'2',csrf},cookie)).status,303);
+ assert.match(await (await get(preview,cookie)).text(),/عنوان &lt;اختصاصی&gt;/);
 });

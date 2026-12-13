@@ -76,7 +76,7 @@ test('all nine application pathways work in both languages, with research direct
   const root=locale==='fa'?'/':'/en/';
   const home=await (await get(root)).text();
   for(const role of roles){
-   assert.ok(home.includes('?visitor='+role+'#join'));
+   assert.ok(home.includes(root+'visitors/'+role+'/'));
    const html=await (await get(root+'?visitor='+role)).text();
    assert.match(html,new RegExp('name="visitor" value="'+role+'"'));
    const join=html.slice(html.indexOf('class="join-grid"'));
@@ -85,7 +85,7 @@ test('all nine application pathways work in both languages, with research direct
    assert.match(join,/name="detail1"[^>]*required/);
    assert.ok(html.includes((locale==='fa'?'/en/':'/')+'?visitor='+role+'#join'));
   }
-  assert.match(home,/href="#activity"/);
+  assert.ok(home.includes(root+"visitors/research/"));
  }
  const redirect=await get('/en?visitor=investor');assert.equal(redirect.status,301);
  assert.equal(redirect.headers.get('Location'),origin+'/en/?visitor=investor');
@@ -119,4 +119,24 @@ test('long Persian applications and private notes fit form byte limits; assigned
  assert.match(dashboard,/صف اقدام روزانه/);assert.match(dashboard,/تماس آزمایشی/);
  const tracking=await (await post('/track?lang=en',{reference:id,email:payload.email})).text();
  assert.match(tracking,/Ready for follow-up/);assert.doesNotMatch(tracking,/مسئول آزمون|تماس آزمایشی|یادداشت تازه/);
+});
+test('twenty dedicated visitor pages, localized links, canonical URLs, and research without intake',async()=>{
+ const {get,sql}=await flow();
+ for(const locale of ['fa','en']){
+  const root=locale==='fa'?'/':'/en/';
+  for(const role of ['owner','project','investor','manufacturer','buyer','brand','partner','institution','expert','research']){
+   const path=root+'visitors/'+role+'/';
+   const response=await get(path);assert.equal(response.status,200);
+   const html=await response.text();
+   assert.ok(html.includes('lang="'+locale+'"'));
+   assert.ok(html.includes('rel="canonical" href="https://dibamedia-site.tarkhani-saeid.workers.dev'+path+'"'));
+   assert.ok(html.includes((locale==='fa'?'/en/':'/')+'visitors/'+role+'/'));
+   if(role==='research'){assert.doesNotMatch(html,/class="join-card"/);assert.ok(html.includes(root+'#activity'));}
+   else{assert.match(html,new RegExp('name="visitor" value="'+role+'"'));assert.equal((html.match(/class="join-card"/g)||[]).length,1);assert.match(html,/name="detail0"[^>]*required/);}
+  }
+ }
+ assert.equal((await get('/visitors/unknown/')).status,404);
+ assert.equal((await get('/en/visitors/owner')).status,301);
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM inquiries').get().n,0);
+ const sitemap=await (await get('/sitemap.xml')).text();assert.equal((sitemap.match(/<loc>/g)||[]).length,22);
 });

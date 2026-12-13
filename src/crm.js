@@ -21,7 +21,7 @@ export const crm={
 };
 export function definition(kind){if(!Object.hasOwn(crm,kind))throw new TypeError('Unknown CRM record');return crm[kind];}
 export const table=kind=>{definition(kind);return 'crm_'+kind;};
-export const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+export const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const isDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
 export async function getRecord(db,kind,id){if(!recordId(id))throw new TypeError('Invalid record');return db.prepare('SELECT * FROM '+table(kind)+' WHERE id=?').bind(id).first();}
 export async function writeRecord(db,kind,data,actor){
