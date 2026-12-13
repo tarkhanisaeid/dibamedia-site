@@ -56,6 +56,6 @@ export async function serveMedia(db,id,privateAccess=false,head=false){
 export async function imageMetadata(db,ids){
  const unique=[...new Set(ids.filter(isMediaId))];
  if(!unique.length)return new Map();
- const {results}=await db.prepare('SELECT m.id,m.alt_fa,m.alt_en FROM media m JOIN media_files f ON f.id=m.id WHERE m.id IN ('+unique.map(()=>'?').join(',')+')').bind(...unique).all();
+ const {results}=await db.prepare('SELECT m.id,m.alt_fa,m.alt_en,m.object_key FROM media m JOIN media_files f ON f.id=m.id WHERE m.id IN ('+unique.map(()=>'?').join(',')+')').bind(...unique).all();
  return new Map(results.map(r=>[r.id,r]));
 }

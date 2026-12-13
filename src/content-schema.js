@@ -1,18 +1,19 @@
+import {cardLabels} from './site-copy.js';
 import {imageSlots,isMediaId} from './media-slots.js';
 const sections = [
  ['hero','بنر اصلی','Hero',['kicker','title','description','note']],
  ['problem','ضرورت شکل‌گیری','Problem',['title']],
- ['about','معرفی کنسرسیوم','About',['title','description']],
+ ['about','معرفی دیبامدیا','About',['title','description']],
  ['services','خدمات','Services',['title','description']],
  ['paths','مسیرهای عرضه','Commercial pathways',['title','description']],
  ['how','مسیر اثر تا قرارداد','Process',['title','description']],
- ['markets','بازارهای بین‌المللی','Markets',['title','description']],
+ ['markets','بازار داخلی و بین‌المللی','Markets',['title','description']],
  ['benefits','مزایای عضویت','Benefits',['title','description']],
- ['membership','شرایط عضویت','Membership',['title','description']],
+ ['membership','شروع همکاری','Collaboration',['title','description']],
  ['faq','پرسش‌های متداول','FAQ',['title']],
- ['join','درخواست عضویت','Join',['title','description']]
+ ['join','ثبت درخواست همکاری','Application',['title','description']]
 ];
-export const sectionSchema = Object.freeze(sections.map(([id,fa,en,keys])=>Object.freeze({id,fa,en,keys:Object.freeze(keys)})));
+export const sectionSchema = Object.freeze(sections.map(([id,fa,en,keys])=>Object.freeze({id,fa,en,keys:Object.freeze(keys),cardKeys:Object.freeze((cardLabels.fa[id]||[]).flatMap((_,i)=>['card_'+(i+1)+'_title','card_'+(i+1)+'_body']))})));
 export const fieldLabels = Object.freeze({kicker:'عنوان کوتاه',title:'تیتر',description:'توضیحات',note:'یادداشت'});
 export function validateContent(section,value){
  const schema=sectionSchema.find(s=>s.id===section);
@@ -20,7 +21,7 @@ export function validateContent(section,value){
  const entries=Object.entries(value);
  for(const [key,text] of entries){
   if(imageSlots[section]?.some(slot=>slot.key===key)){if(!isMediaId(text))throw new TypeError('Invalid image');}
-  else if(!schema.keys.includes(key)||typeof text!=='string'||text.length>10000) throw new TypeError('Invalid field');
+  else if(!schema.keys.includes(key)&&!schema.cardKeys.includes(key)||typeof text!=='string'||text.length>10000) throw new TypeError('Invalid field');
  }
  return Object.fromEntries(entries);
 }

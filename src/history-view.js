@@ -14,7 +14,7 @@ export async function historyView(db,{locale,section,actor,before=Number.MAX_SAF
    const snapshot=row.snapshot??{};
    const details=(key,label)=>'<details><summary>'+label+'</summary>'+
      (snapshot[key]&&typeof snapshot[key]==='object'
-       ? (schema.keys.filter(k=>typeof snapshot[key][k]==='string').map(k=>'<p><b>'+esc(fieldLabels[k])+'</b><span dir="'+(locale==='fa'?'rtl':'ltr')+'" style="display:block;white-space:pre-wrap">'+esc(snapshot[key][k])+'</span></p>').join('')+(imageSlots[section]||[]).filter(slot=>isMediaId(snapshot[key][slot.key])).map(slot=>'<p>'+esc(slot.label)+'<img src="/admin/media/file/'+snapshot[key][slot.key]+'" alt="" style="display:block;max-width:180px;border-radius:8px"></p>').join(''))||'<p>بدون محتوای جایگزین</p>'
+       ? ([...schema.keys,...(schema.cardKeys||[])].filter(k=>typeof snapshot[key][k]==='string').map(k=>'<p><b>'+esc(fieldLabels[k]||((k.endsWith('_title')?'عنوان کارت ':'توضیح کارت ')+k.split('_')[1]))+'</b><span dir="'+(locale==='fa'?'rtl':'ltr')+'" style="display:block;white-space:pre-wrap">'+esc(snapshot[key][k])+'</span></p>').join('')+(imageSlots[section]||[]).filter(slot=>isMediaId(snapshot[key][slot.key])).map(slot=>'<p>'+esc(slot.label)+'<img src="/admin/media/file/'+snapshot[key][slot.key]+'" alt="" style="display:block;max-width:180px;border-radius:8px"></p>').join(''))||'<p>بدون محتوای جایگزین</p>'
        : '<p>بدون محتوا</p>')+'</details>';
    const restore=actor.role==='admin'&&current&&row.revision<current.revision&&snapshot.draft&&actor.csrf?
      '<form action="/admin/restore" method="post">'+metadata(locale,section,current.revision,actor)+hidden('targetRevision',row.revision)+'<button class="secondary">بازگرداندن این نسخه به پیش‌نویس</button></form>':'';

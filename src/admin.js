@@ -9,6 +9,9 @@ import { checkMedia, listMedia, serveMedia, uploadMedia, esc } from './media.js'
 import { mediaView } from './media-view.js';
 import { page, uiHeaders as headers, uiScript, dashboard } from './admin-ui.js';
 import {renderContent} from './render-content.js';
+import {publicPage} from './public-site.js';
+import {updateInquiry,writeUpdate} from './operations.js';
+import {operationsSummary,charts,inquiryView,updatesView} from './operations-view.js';
 
 const redirect=(location,extra={})=>new Response(null,{status:303,headers:{...headers,Location:location,...extra}});
 const login=(message='',status=200)=>page('<article class="login"><h1>دیبامدیا | ورود مدیر</h1><p>پنل مستقل مدیریت محتوا</p>'+(message?'<p class="notice">'+esc(message)+'</p>':'')+'<form method="post" action="/admin/login"><label>کلید ورود اختصاصی<input type="password" name="key" dir="ltr" autocomplete="current-password" minlength="64" maxlength="64" required></label><p><button>ورود به پنل</button></p></form><a href="/">بازگشت به سایت</a></article>',status);
@@ -50,6 +53,10 @@ async function contentWrite(request,env,user,path){
      // Empty means use the existing static copy, not blank public headings.
      if(data[k].trim()) value[k]=data[k];
    }
+   for(const k of schema.cardKeys||[]){
+     const text=Object.hasOwn(data,k)?data[k]:old[k];
+     if(typeof text==='string'&&text.trim())value[k]=text;
+   }
    for(const slot of imageSlots[args.section]||[]){
      const id=Object.hasOwn(data,slot.key)?data[slot.key]:old[slot.key];
      if(id)value[slot.key]=id;
@@ -76,6 +83,16 @@ export async function admin(request,env){
  if(!user) return method==='GET'?redirect('/admin/login'):page('<h1>ورود لازم است</h1>',403);
  try{
    if(method==='POST'){
+     if(path==='/admin/inquiries/update'||['/admin/updates/save','/admin/updates/publish','/admin/updates/unpublish'].includes(path)){
+       const data=await form(request,32000);
+       if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
+       if(path==='/admin/inquiries/update'){
+         const saved=await updateInquiry(env.CMS_DB,data,user);
+         return saved?redirect('/admin/inquiries?id='+data.id+'&done=1'):page('<h1>تداخل نسخه پرونده</h1><p>صفحه را مجدداً باز کنید.</p>',409,{},user,'inquiries');
+       }
+       const result=await writeUpdate(env.CMS_DB,data,user,path.split('/').at(-1));
+       return result.saved?redirect('/admin/updates?id='+result.id+'&done=1'):page('<h1>تداخل نسخه اطلاعیه</h1>',409,{},user,'updates');
+     }
      if(path==='/admin/media/upload'){
        try{const upload=await uploadMedia(request,env,user);const back=['fa','en'].includes(upload.locale)&&sectionSchema.some(s=>s.id===upload.section)?'&lang='+upload.locale+'&section='+upload.section:'';return redirect('/admin/media?uploaded=1'+back);}
        catch(error){if(error instanceof TypeError)return page('<h1>بارگذاری انجام نشد</h1><p class="notice warning">'+esc(error.message)+'</p><a class="btn secondary" href="/admin/media#upload">بازگشت به کتابخانه</a>',400,{},user,'media');throw error;}
@@ -91,11 +108,13 @@ export async function admin(request,env){
    if(path.startsWith('/admin/media/file/')&&['GET','HEAD'].includes(method))return await serveMedia(env.CMS_DB,path.slice('/admin/media/file/'.length),true,method==='HEAD');
    if(method!=='GET')return page('<h1>روش نامعتبر</h1>',405,{Allow:'GET, POST'},user);
    if(path==='/admin/ui.js')return new Response(uiScript,{headers:{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+   if(path==='/admin/inquiries')return page((url.searchParams.get('done')==='1'?'<p class="notice">پرونده به‌روزرسانی شد.</p>':'')+await inquiryView(env.CMS_DB,user,{id:url.searchParams.get('id'),status:url.searchParams.get('status')||'all',page:url.searchParams.has('page')?revisionNumber(url.searchParams.get('page')):1}),200,{},user,'inquiries');
+   if(path==='/admin/updates')return page((url.searchParams.get('done')==='1'?'<p class="notice">اطلاعیه به‌روزرسانی شد.</p>':'')+await updatesView(env.CMS_DB,user,url.searchParams.get('id')),200,{},user,'updates');
    if(path==='/admin/media')return page(await mediaView(env.CMS_DB,user,{locale:url.searchParams.get('lang'),section:url.searchParams.get('section'),uploaded:url.searchParams.get('uploaded')==='1'}),200,{},user,'media');
    if(path==='/admin/preview'){
      const locale=url.searchParams.get('lang')||'fa';if(!['fa','en'].includes(locale))throw new TypeError('Invalid locale');
      const {results}=await env.CMS_DB.prepare('SELECT section,draft FROM content WHERE locale=?').bind(locale).all();
-     const raw=await env.ASSETS.fetch(new Request(url.origin+(locale==='fa'?'/':'/en/')));
+     const raw=await publicPage(env.CMS_DB,locale,{preview:true});
      return renderContent(raw,env.CMS_DB,locale,{preview:true,rows:results.map(row=>({section:row.section,content:JSON.parse(row.draft)}))});
    }
    if(path==='/admin/history'){
@@ -112,6 +131,6 @@ export async function admin(request,env){
    }
    if(path!=='/admin'&&path!=='/admin/') return page('<h1>صفحه یافت نشد</h1>',404,{},user);
    const {results}=await env.CMS_DB.prepare('SELECT locale,section,draft,published FROM content').all();
-   return page(dashboard(results,await listMedia(env.CMS_DB)),200,{},user,'dashboard');
+   return page(charts(await operationsSummary(env.CMS_DB))+dashboard(results,await listMedia(env.CMS_DB),true),200,{},user,'dashboard');
  }catch(error){return page('<h1>عملیات انجام نشد</h1><p>'+ (error instanceof TypeError?'اطلاعات ورودی نامعتبر است.':'خطا در دریافت یا ذخیره اطلاعات؛ دوباره تلاش کنید.')+'</p><a href="/admin">بازگشت به داشبورد</a>',error instanceof TypeError?400:503,{},user);}
 }

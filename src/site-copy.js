@@ -1,171 +1,30 @@
-// Original public copy and card labels, derived from the static bilingual pages.
-export const siteCopy={
- "fa": {
-  "hero": {
-   "title": "ظرفیت خلاق ایران را به قرارداد بین‌المللی تبدیل می‌کنیم.",
-   "kicker": "کنسرسیوم بازارپردازی فرهنگ‌بنیان · Cultural Silk",
-   "description": "دیبا مدیا شبکه‌ای برای همکاری قراردادی میان استودیوها، صاحبان آثار و شرکای تخصصی و تجاری است. اثر آماده را به پرونده‌ای قابل عرضه، خریدار مشخص و مذاکره‌ای که تا قرارداد پیش می‌رود تبدیل می‌کند.",
-   "note": "پویانمایی و خدمات وابسته نقطه آغاز کارند؛ نشر، بازی و محصولات مبتنی بر شخصیت به تناسب آمادگی اثر و نیاز بازار وارد می‌شوند."
-  },
-  "problem": {
-   "title": "ظرفیت هست؛ آنچه کم است، پرونده‌ای است که خریدار روی آن تصمیم بگیرد."
-  },
-  "about": {
-   "title": "دیبا مدیا چه هست و چه نیست",
-   "description": "مأموریت ما این است که آثار و ظرفیت‌های آماده را به پیشنهاد قابل عرضه تبدیل کنیم، شریک مناسب پیدا کنیم و مذاکره را تا قرارداد و پیگیری نتیجه پیش ببریم."
-  },
-  "services": {
-   "title": "شش خدمتی که عضو از کنسرسیوم می‌گیرد",
-   "description": "هر خدمت یک خروجی قابل بررسی دارد؛ چیزی که بتوان آن را به خریدار نشان داد یا در مذاکره به آن استناد کرد."
-  },
-  "paths": {
-   "title": "سه مسیر عرضه، هر کدام با شاهد تقاضای خودش",
-   "description": "یک اثر لزوماً از راه فروش حقوق وارد بازار نمی‌شود. مسیر درست به ماهیت اثر و خریدار آن بستگی دارد."
-  },
-  "how": {
-   "title": "مسیر یک اثر در کنسرسیوم",
-   "description": "پنج گام روشن. هر فرصت یک شناسه و یک وضعیت قابل پیگیری دارد."
-  },
-  "markets": {
-   "title": "از نزدیک‌ترین فرصت شروع می‌کنیم",
-   "description": "ترتیب بازارها بر پایه چهار معیار تعیین می‌شود: خریدار قابل شناسایی، تطابق اثر با بازار، هزینه آماده‌سازی، و امکان تحویل و پرداخت."
-  },
-  "benefits": {
-   "title": "عضویت برای شما چه می‌آورد؟",
-   "description": "منفعت اصلی، صرفه‌جویی در هزینه و زمان دسترسی به بازار است؛ چیزی که یک استودیو به‌تنهایی و یک‌بار برای همیشه نمی‌سازد."
-  },
-  "membership": {
-   "title": "عضویت چگونه انجام می‌شود",
-   "description": "ورود به شبکه چهار گام دارد و هر گام یک خروجی مکتوب."
-  },
-  "faq": {
-   "title": "پرسش‌های پرتکرار"
-  },
-  "join": {
-   "title": "پرونده‌تان را برای بررسی بفرستید",
-   "description": "اگر استودیو، صاحب اثر یا شریک تجاری هستید، همین فرم را پر کنید. دبیرخانه پرونده را بررسی می‌کند و در صورت تناسب، گام بعدی را اعلام می‌کند."
-  }
- },
- "en": {
-  "hero": {
-   "title": "We turn creative capacity into signed international deals.",
-   "kicker": "Cultural Silk · a culture-based market development consortium",
-   "description": "Diba Media is a contractual network of studios, rights holders and specialist commercial partners. We take a finished work and build the dossier a buyer can act on, find that buyer, and carry the negotiation through to a contract.",
-   "note": "Animation and related services are the starting point. Publishing, games and character-based products join as the work and the market are ready."
-  },
-  "problem": {
-   "title": "Capacity is not the problem. A dossier a buyer can decide on is."
-  },
-  "about": {
-   "title": "What Diba Media is — and what it is not",
-   "description": "Our mission is to turn ready works and capabilities into presentable proposals, find the right partner, and carry the negotiation through to a contract and a followed-up result."
-  },
-  "services": {
-   "title": "Six services a member receives",
-   "description": "Every service ends in something reviewable — material you can show a buyer or cite in a negotiation."
-  },
-  "paths": {
-   "title": "Three routes to market, each with its own evidence of demand",
-   "description": "A work does not necessarily enter the market by selling rights. The right route depends on the nature of the work and who wants it."
-  },
-  "how": {
-   "title": "How a work moves through the consortium",
-   "description": "Five clear steps. Every opportunity has an identifier and a status you can track."
-  },
-  "markets": {
-   "title": "We start with the nearest real opportunity",
-   "description": "Market order is set by four criteria: an identifiable buyer, fit between the work and the market, preparation cost, and whether delivery and payment are actually possible."
-  },
-  "benefits": {
-   "title": "What membership gives you",
-   "description": "The core benefit is saving the cost and time of reaching a market — something a single studio cannot build once and keep."
-  },
-  "membership": {
-   "title": "How membership works",
-   "description": "Four steps to join, each with a written outcome."
-  },
-  "faq": {
-   "title": "Frequently asked questions"
-  },
-  "join": {
-   "title": "Send your dossier for review",
-   "description": "If you are a studio, a rights holder or a commercial partner, fill in this form. The secretariat reviews the dossier and, where it fits, sets out the next step."
-  }
- }
+// Bilingual defaults; CMS overrides remain independent and are never overwritten.
+const fa={
+ hero:{kicker:'توسعه کسب‌وکار صنایع فرهنگی و خلاق',title:'از ارزش خلاقانه تا کسب‌وکار پایدار',description:'دیبامدیا به صاحبان آثار، استودیوها و برندهای فرهنگی کمک می‌کند ایده، شخصیت، محتوا و توان تولید خود را به محصول، درآمد و همکاری تجاری تبدیل کنند؛ در بازار ایران و در بازارهای بین‌المللی.',note:'برای هر اثر، مسیر تجاری متناسب با حقوق، آمادگی محصول و تقاضای واقعی بازار طراحی می‌شود.'},
+ problem:{title:'خلق اثر، آغاز مسیر است؛ نه پایان آن.'},
+ about:{title:'تجاری‌سازی یعنی ساختن یک مسیر واقعی برای درآمد',description:'دیبامدیا حلقه اتصال خلاقیت، تولید، بازار و معامله است؛ از ارزیابی ظرفیت و مدل درآمد تا توسعه محصول، فروش، مجوز بهره‌برداری و همکاری تجاری.',cards:[['توسعه کسب‌وکار','ظرفیت اثر، مخاطب، مدل درآمد و کانال عرضه را بررسی کرده و برنامه تجاری متناسب طراحی می‌کنیم.'],['پیوند با بازار','ارتباط با ناشران، فروشندگان، تولیدکنندگان، پلتفرم‌ها، برندها و سرمایه‌گذاران در داخل و خارج.'],['همکاری شفاف','حقوق اثر، حدود اختیار، تعهدها و مدل همکاری در هر پرونده مشخص می‌شوند؛ بدون تضمین فروش یا ادعای قرارداد منعقدنشده.']]},
+ services:{title:'خدمات تجاری‌سازی',description:'از آماده‌سازی یک دارایی فکری تا طراحی محصول و ساخت رابطه تجاری پایدار.',cards:[['راهبرد تجاری و ارزش‌گذاری','تحلیل آمادگی اثر، بازار هدف، مدل کسب‌وکار و پیشنهاد ارزش.'],['توسعه محصول و برند','تبدیل شخصیت، روایت و محتوای خلاق به محصول قابل عرضه و توسعه هویت تجاری.'],['فروش، توزیع و بازاریابی','انتخاب کانال‌های فروش، شبکه توزیع، ناشر، پلتفرم یا شریک خرده‌فروشی.'],['مجوز بهره‌برداری از IP','ساخت بسته مجوز شخصیت، محتوا و برند؛ تعیین حدود حقوق و شکل درآمد.'],['تولید مشترک و سرمایه‌گذاری','شریک‌یابی برای تولید، توسعه بازار و مذاکره درباره ساختار همکاری.'],['تحقیقات بازار و پشتیبانی قرارداد','بررسی تقاضا، طراحی پیشنهاد، مذاکره، مستندسازی و پیگیری تحویل.']]},
+ paths:{title:'سه مسیر اصلی تبدیل خلاقیت به درآمد',description:'با توجه به نوع دارایی، یک یا چند مسیر می‌توانند به‌صورت هم‌زمان پیش بروند.',cards:[['فروش محصولات و خدمات','عرضه آثار، محصولات فرهنگی، خدمات تولید، محتوا و سفارش‌های حرفه‌ای در کانال‌های واقعی فروش.'],['مجوز و توسعه IP','مجوز شخصیت و برند برای کتاب، بازی، پوشاک، اسباب‌بازی، محصولات فرهنگی و قالب‌های جدید محتوا.'],['همکاری و توسعه کسب‌وکار','تولید مشترک، سرمایه‌گذاری، توسعه محصول و شراکت تجاری برای ورود به بازارهای تازه.']]},
+ how:{title:'مسیر همکاری از پرونده تا نتیجه تجاری',description:'فرآیندی شفاف و مرحله‌ای؛ هر تصمیم بر اساس ظرفیت اثر و امکان تحقق معامله است.'},
+ markets:{title:'بازار داخلی و بین‌المللی، دو مسیر مکمل',description:'بازار ایران نقطه مهم توسعه محصول و فروش است؛ مسیر بین‌المللی زمانی دنبال می‌شود که دارایی و مدل تجاری آمادگی کافی داشته باشند.',cards:[['ایران | بازار داخلی','توسعه محصول، فروش، ناشر و پلتفرم، مجوز شخصیت، خرده‌فروشی، نمایشگاه‌ها و همکاری با برندهای داخلی.'],['بازارهای منطقه‌ای','همکاری با بازارهای فرهنگی نزدیک و شبکه‌های تجاری منطقه؛ بررسی موردی تقاضا و امکان همکاری.'],['بازارهای بین‌المللی','ارزیابی فرصت‌های صادرات، مجوز بین‌المللی، توزیع و تولید مشترک؛ از جمله چین، روسیه و آسیای مرکزی در صورت تناسب.']]},
+ benefits:{title:'برای چه کسانی ارزش ایجاد می‌کنیم؟',description:'مدل همکاری بسته به دارایی، نقش و نیاز هر طرف تعریف می‌شود.',cards:[['صاحبان آثار و IP','توسعه مدل درآمد، آماده‌سازی پرونده تجاری و فرصت‌های استفاده از شخصیت و محتوا.'],['استودیوهای تولید','عرضه ظرفیت تولید، سفارش پروژه و همکاری با شرکای داخلی و خارجی.'],['ناشران، برندها و تولیدکنندگان','یافتن محتوای مناسب برای محصول، مجوز استفاده، توسعه مشترک و کانال عرضه.'],['شرکای تجاری و سرمایه‌گذاران','بررسی موردی فرصت‌های قابل ارزیابی و طراحی همکاری متناسب با ظرفیت و ریسک.']]},
+ membership:{title:'شروع همکاری با یک پرونده روشن',description:'برای ارزیابی اولیه، ماهیت اثر یا ظرفیت، وضعیت حقوق، مرحله توسعه و هدف تجاری را ارسال کنید. همکاری و شرایط مالی پس از بررسی و توافق موردی تعیین می‌شود.'},
+ faq:{title:'پرسش‌های متداول'},
+ join:{title:'برای تجاری‌سازی اثر یا کسب‌وکارتان درخواست ثبت کنید',description:'درخواست شما در سامانه دیبامدیا ثبت می‌شود و برای بررسی در پنل مدیریت قرار می‌گیرد. ثبت درخواست به معنی پذیرش، قرارداد یا تضمین فروش نیست.'}
 };
-export const cardLabels={
- "fa": {
-  "hero": [],
-  "problem": [],
-  "about": [
-   "شبکه‌ای برای همکاری قراردادی",
-   "کاری که انجام می‌دهیم",
-   "کاری که نمی‌کنیم"
-  ],
-  "services": [
-   "پرونده فروش و مجوز شخصیت",
-   "عرضه خدمات تولید و پس‌تولید",
-   "شریک‌یابی برای تولید مشترک",
-   "حضور هدفمند در بازار",
-   "پشتیبانی مذاکره و قرارداد",
-   "گزارش بازار و آموزش صادراتی"
-  ],
-  "paths": [
-   "فروش حقوق و خدمات",
-   "مجوز شخصیت",
-   "تولید مشترک و سرمایه‌گذاری"
-  ],
-  "how": [],
-  "markets": [
-   "روسیه",
-   "آسیای مرکزی",
-   "چین"
-  ],
-  "benefits": [
-   "استودیو تولید و صاحب اثر",
-   "استودیو خدمات",
-   "صاحب شخصیت و ناشر",
-   "شریک خارجی"
-  ],
-  "membership": [],
-  "faq": [],
-  "join": []
- },
- "en": {
-  "hero": [],
-  "problem": [],
-  "about": [
-   "A contractual network",
-   "What we do",
-   "What we do not do"
-  ],
-  "services": [
-   "Sales dossier & character licensing",
-   "Production & post-production services",
-   "Partner-finding for co-production",
-   "Targeted market presence",
-   "Negotiation & contract support",
-   "Market intelligence & export training"
-  ],
-  "paths": [
-   "Rights & services sales",
-   "Character licensing",
-   "Co-production & investment"
-  ],
-  "how": [],
-  "markets": [
-   "Russia",
-   "Central Asia",
-   "China"
-  ],
-  "benefits": [
-   "Production studio or rights holder",
-   "Service studio",
-   "Character owner or publisher",
-   "Foreign partner"
-  ],
-  "membership": [],
-  "faq": [],
-  "join": []
- }
+const en={
+ hero:{kicker:'Business development for cultural & creative industries',title:'Turning creative value into sustainable business',description:'Diba Media helps rights holders, studios and cultural brands turn ideas, characters, content and production capabilities into products, revenue and commercial partnerships — in Iran and international markets.',note:'Every asset deserves a commercial pathway matched to its rights, readiness and real market demand.'},
+ problem:{title:'Creating a work is the beginning, not the finish line.'},
+ about:{title:'Commercialization means creating a real route to revenue',description:'Diba Media connects creativity, production, markets and transactions — from readiness and business models to product development, sales, licensing and partnerships.',cards:[['Business development','Assess the asset, audience, revenue model and sales channels, then design a tailored commercial plan.'],['Market connections','Connect with publishers, retailers, manufacturers, platforms, brands and investors at home and abroad.'],['Transparent collaboration','Clarify rights, authority, responsibilities and the collaboration model for each case, without guaranteeing sales or claiming unsigned deals.']]},
+ services:{title:'Commercialization services',description:'From preparing creative assets to developing products and building durable commercial relationships.',cards:[['Commercial strategy & valuation','Assess readiness, target markets, business models and value propositions.'],['Product & brand development','Translate characters, stories and creative content into marketable products and commercial identities.'],['Sales, distribution & marketing','Identify sales channels, distribution networks, publishers, platforms and retail partners.'],['IP licensing','Build licensing packages for characters, content and brands; define rights and revenue structures.'],['Co-production & investment','Identify partners for production, market development and commercial collaboration.'],['Market research & negotiation','Review demand, develop offers, negotiate, document agreements and follow delivery.']]},
+ paths:{title:'Three commercial pathways from creativity to revenue',description:'Depending on the asset, one or more pathways may run in parallel.',cards:[['Product & service sales','Bring content, cultural products, production services and professional commissions to viable sales channels.'],['Licensing & IP expansion','License characters and brands for books, games, apparel, toys, cultural products and new content formats.'],['Partnership & business development','Co-production, investment, product development and partnerships to reach new markets.']]},
+ how:{title:'From application to commercial outcome',description:'A transparent, step-by-step process based on asset readiness and the feasibility of a transaction.'},
+ markets:{title:'Domestic and international markets — complementary pathways',description:'Iran is an important market for product development and sales. International pathways are pursued when the asset and business model are ready.',cards:[['Iran | Domestic market','Product development, sales, publishers, platforms, character licensing, retailers, exhibitions and local brand partnerships.'],['Regional markets','Explore nearby cultural markets and commercial networks, assessing demand and feasibility case by case.'],['International markets','Evaluate export, international licensing, distribution and co-production opportunities, including China, Russia and Central Asia when appropriate.']]},
+ benefits:{title:'Who we create value for',description:'We structure collaboration around the asset, role and needs of each party.',cards:[['Rights holders & IP owners','Revenue models, commercial dossiers and opportunities for using characters and content.'],['Production studios','Market production capacity, project commissions and domestic or international partnerships.'],['Publishers, brands & manufacturers','Find suitable content for products, licensing, joint development and distribution.'],['Commercial partners & investors','Evaluate specific opportunities and structure cooperation around capacity and risk.']]},
+ membership:{title:'Start with a clear application',description:'Submit the asset or capability, rights status, development stage and commercial objective. Collaboration and financial terms are determined after individual assessment and agreement.'},
+ faq:{title:'Frequently asked questions'},
+ join:{title:'Submit your work or business for commercialization',description:'Your application is recorded in Diba Media’s system for review. Submission is not acceptance, a contract or a guarantee of sales.'}
 };
+export const sectionData={fa,en};
+export const cardLabels=Object.fromEntries(Object.entries(sectionData).map(([locale,sections])=>[locale,Object.fromEntries(Object.entries(sections).map(([id,s])=>[id,(s.cards||[]).map(c=>c[0])]))]));
+export const siteCopy=Object.fromEntries(Object.entries(sectionData).map(([locale,sections])=>[locale,Object.fromEntries(Object.entries(sections).map(([id,s])=>[id,{...Object.fromEntries(Object.entries(s).filter(([key])=>key!=='cards')),...Object.fromEntries((s.cards||[]).flatMap(([title,body],i)=>[['card_'+(i+1)+'_title',title],['card_'+(i+1)+'_body',body]]))}]))]));

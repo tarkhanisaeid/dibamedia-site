@@ -1,4 +1,5 @@
 import {publishedContent} from './content.js';
+import {sectionSchema} from './content-schema.js';
 import {imageSlots,isMediaId} from './media-slots.js';
 import {imageMetadata,esc} from './media.js';
 const fields={hero:{kicker:'.kicker',title:'h1',description:'.lede',note:'.fine'},problem:{title:'h2'},about:{title:'h2',description:'.sec-lede'},services:{title:'h2',description:'.sec-lede'},paths:{title:'h2',description:'.sec-lede'},how:{title:'h2',description:'.sec-lede'},markets:{title:'h2',description:'.sec-lede'},benefits:{title:'h2',description:'.sec-lede'},membership:{title:'h2',description:'.sec-lede'},faq:{title:'h2'},join:{title:'h2',description:'.lede'}};
@@ -19,10 +20,15 @@ export async function renderContent(response,db,locale,options={}){
    const value=content[key];
    if(typeof value==='string'&&value.length<=10000)rewriter.on(root+' '+selector,{element(el){el.setInnerContent(value,{html:false});}});
   }
+  const schema=sectionSchema.find(s=>s.id===section);
+  for(const key of schema?.cardKeys||[]){
+   const value=content[key];
+   if(typeof value==='string'&&value.length<=10000)rewriter.on(root+' [data-field="'+key+'"]',{element(el){el.setInnerContent(value,{html:false});}});
+  }
   for(const slot of imageSlots[section]||[]){
    const id=content[slot.key],image=images.get(id);
    if(!image)continue;
-   const html='<figure class="cms-image" style="margin:0 0 24px;overflow:hidden;border-radius:8px;aspect-ratio:'+slot.ratio+'"><img src="'+(options.preview?'/admin/media/file/':'/media/')+id+'" alt="'+esc(image['alt_'+locale])+'" loading="'+(section==='hero'?'eager':'lazy')+'" decoding="async" style="height:100%;width:100%;display:block;object-fit:cover"></figure>';
+   const html='<figure class="cms-image" style="margin:0 0 24px;position:relative;overflow:hidden;border-radius:8px;aspect-ratio:'+slot.ratio+'"><img src="'+(options.preview?'/admin/media/file/':'/media/')+id+'" alt="'+esc(image['alt_'+locale])+'" loading="'+(section==='hero'?'eager':'lazy')+'" decoding="async" style="height:100%;width:100%;display:block;object-fit:cover">'+(image.object_key?.startsWith('generated/')?'<figcaption style="position:absolute;bottom:9px;inset-inline-end:9px;background:#102a26db;color:white;font-size:11px;padding:3px 8px;border-radius:5px">'+(locale==='fa'?'تصویر مفهومی':'Concept illustration')+'</figcaption>':'')+'</figure>';
    let index=0;
    rewriter.on(slot.selector,{element(el){if(slot.index===undefined||index++===slot.index)el[slot.position](html,{html:true});}});
   }

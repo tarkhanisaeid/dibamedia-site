@@ -62,7 +62,7 @@ test('image placement renderer uses scoped card index, escaped alt and private p
   for(let i=0;i<6;i++)card.element({prepend(html){changes.push([i,html]);}});
   assert.equal(changes.length,1);assert.equal(changes[0][0],1);assert.match(changes[0][1],new RegExp('/media/'+id));assert.match(changes[0][1],/&lt;آزمایشی&gt;/);
   hooks.length=0;await renderContent(response(),db,'fa',{preview:true,rows:[{section:'hero',content:{image:id}}]});
-  const hero=hooks.find(([s])=>s==='.hero-inner .lede')[1];let injected='';hero.element({after(html){injected=html;}});
+  const hero=hooks.find(([s])=>s==='.hero-visual')[1];let injected='';hero.element({setInnerContent(html){injected=html;}});
   assert.match(injected,new RegExp('/admin/media/file/'+id));assert.ok(hooks.some(([s])=>s==='head'));
  }finally{delete globalThis.HTMLRewriter;}
  assert.equal(Object.values(imageSlots).reduce((a,x)=>a+x.length,0),30);

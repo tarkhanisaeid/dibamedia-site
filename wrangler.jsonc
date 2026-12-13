@@ -15,7 +15,12 @@
       "/en/index.html",
       "/admin",
       "/admin/*",
-      "/media/*"
+      "/media/*",
+      "/apply",
+      "/fa",
+      "/fa/",
+      "/robots.txt",
+      "/sitemap.xml"
     ]
   },
   "observability": {
