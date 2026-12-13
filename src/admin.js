@@ -119,7 +119,7 @@ export async function admin(request,env){
    if(path==='/admin/ui.js')return new Response(uiScript,{headers:{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
    const crmKind=path.split('/')[2];
    if(Object.hasOwn(crm,crmKind)&&path==='/admin/'+crmKind)return page(await crmView(env.CMS_DB,user,crmKind,url.searchParams),200,{},user,crmKind);
-   if(path==='/admin/inquiries')return page((url.searchParams.get('done')==='1'?'<p class="notice">پرونده به‌روزرسانی شد.</p>':'')+await inquiryView(env.CMS_DB,user,{id:url.searchParams.get('id'),status:url.searchParams.get('status')||'all',page:url.searchParams.has('page')?revisionNumber(url.searchParams.get('page')):1}),200,{},user,'inquiries');
+   if(path==='/admin/inquiries')return page((url.searchParams.get('done')==='1'?'<p class="notice">پرونده به‌روزرسانی شد.</p>':'')+await inquiryView(env.CMS_DB,user,{id:url.searchParams.get('id'),status:url.searchParams.get('status')||'all',visitor:url.searchParams.get('visitor')||'all',page:url.searchParams.has('page')?revisionNumber(url.searchParams.get('page')):1}),200,{},user,'inquiries');
    if(path==='/admin/updates')return page((url.searchParams.get('done')==='1'?'<p class="notice">اطلاعیه به‌روزرسانی شد.</p>':'')+await updatesView(env.CMS_DB,user,url.searchParams.get('id')),200,{},user,'updates');
    if(path==='/admin/media')return page(await mediaView(env.CMS_DB,user,{locale:url.searchParams.get('lang'),section:url.searchParams.get('section'),uploaded:url.searchParams.get('uploaded')==='1'}),200,{},user,'media');
    if(path==='/admin/preview'){
