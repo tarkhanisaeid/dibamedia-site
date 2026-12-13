@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker from '../src/index.js';
+import {identity} from '../src/auth.js';
+import {setup} from './d1-fixture.mjs';
+const origin='https://diba.test',key='bd'.repeat(32);
+const inquiry={locale:'fa',name:'کاربر آزمون',organization:'استودیو آزمون',email:'test@example.test',phone:'',asset:'animation',market:'domestic',service:'sales',rights:'owner',description:'شرح درخواست آزمون خصوصی',consent:'yes',website:''};
+async function flow(){
+ const {db,sql}=setup(),env={CMS_DB:db,CMS_ADMIN_KEY:key,ASSETS:{fetch:async()=>new Response('static')}};
+ const get=(path,cookie='')=>worker.fetch(new Request(origin+path,{headers:{Cookie:cookie}}),env);
+ const post=(path,body,cookie='',source=origin)=>worker.fetch(new Request(origin+path,{method:'POST',headers:{Origin:source,Cookie:cookie,'CF-Connecting-IP':'192.0.2.4'},body:new URLSearchParams(body)}),env);
+ const login=await post('/admin/login',{key});const cookie=login.headers.get('Set-Cookie').split(';')[0];
+ const {csrf}=await identity(new Request(origin+'/admin',{headers:{Cookie:cookie}}),env);
+ const save=(kind,data)=>post('/admin/'+kind+'/save',{id:'',revision:'0',csrf,...data},cookie);
+ const make=async(kind,data)=>{const r=await save(kind,data);assert.equal(r.status,303,await r.clone().text());return new URL(r.headers.get('Location'),origin).searchParams.get('id');};
+ return {sql,get,post,cookie,csrf,save,make};
+}
+const baseProject={title:'پروژه تجاری خصوصی',inquiry_id:'',market:'domestic',asset:'animation',service:'sales',owner:'مدیر',stage:'assessment',notes:'یادداشت محرمانه'};
+const basePartner={title:'شریک خصوصی',kind:'retailer',market:'domestic',country:'ایران',contact_name:'رابط',email:'private@example.test',phone:'',stage:'prospect',notes:''};
+const baseOpp={title:'فرصت خصوصی',market:'domestic',kind:'sell',stage:'identified',amount:'100000',currency:'IRT',notes:''};
+const baseContract={title:'قرارداد خصوصی',reference_no:'TEST',stage:'draft',signed_on:'',start_on:'',end_on:'',amount:'',currency:'',notes:''};
+const baseTask={title:'پیگیری خصوصی',owner:'مدیر',due_on:'2026-12-01',priority:'high',stage:'todo',notes:''};
+test('authenticated CRM linked workflow, no duplicate intake project, actual dashboards and history',async()=>{
+ const {sql,get,post,cookie,csrf,save,make}=await flow();
+ assert.equal((await post('/apply',inquiry)).status,201);
+ const id=sql.prepare('SELECT id FROM inquiries').get().id;
+ assert.match(await (await get('/admin/inquiries?id='+id,cookie)).text(),/ایجاد پروژه از این پرونده/);
+ assert.match(await (await get('/admin/projects?id=new&inquiry='+id,cookie)).text(),/استودیو آزمون/);
+ const p=await make('projects',{...baseProject,inquiry_id:id});
+ assert.equal((await save('projects',{...baseProject,inquiry_id:id})).status,409);
+ const partner=await make('partners',basePartner);
+ const opp=await make('opportunities',{...baseOpp,project_id:p,partner_id:partner});
+ const contract=await make('contracts',{...baseContract,opportunity_id:opp});
+ const task=await make('tasks',{...baseTask,project_id:p,opportunity_id:opp});
+ for(const [kind,r] of Object.entries({projects:p,partners:partner,opportunities:opp,contracts:contract,tasks:task})){
+  assert.equal((await get('/admin/'+kind)).status,303);
+  assert.equal((await get('/admin/'+kind+'?id='+r,cookie)).status,200);
+  assert.equal((await get('/admin/'+kind+'?q=خصوصی',cookie)).status,200);
+ }
+ assert.match(await (await get('/admin/projects?id='+p,cookie)).text(),/فرصت خصوصی/);
+ assert.match(await (await get('/admin/opportunities?id='+opp,cookie)).text(),/قرارداد خصوصی/);
+ assert.match(await (await get('/admin/inquiries?id='+id,cookie)).text(),/مشاهده پروژه مرتبط/);
+ assert.equal((await save('opportunities',{id:opp,revision:'0',...baseOpp,project_id:p,partner_id:partner,stage:'negotiation'})).status,303);
+ assert.equal((await save('opportunities',{id:opp,revision:'0',...baseOpp,project_id:p,partner_id:partner})).status,409);
+ assert.equal(sql.prepare('SELECT stage FROM crm_opportunities').get().stage,'negotiation');
+ assert.equal(sql.prepare('SELECT count(*) n FROM crm_events').get().n,6);
+ assert.equal(sql.prepare('SELECT status FROM inquiries').get().status,'new');
+ const dash=await (await get('/admin',cookie)).text();assert.match(dash,/قیف فرصت‌های تجاری/);assert.match(dash,/پیگیری خصوصی/);assert.match(dash,/1 سررسید گذشته/);
+ const publicPage=await (await get('/')).text();assert.doesNotMatch(publicPage,/یادداشت محرمانه|private@example\.test|فرصت خصوصی|شریک خصوصی/);
+});
+test('CRM checks permission, relationships, amounts, contract dates and stale edits',async()=>{
+ const {sql,post,cookie,save,make}=await flow();
+ assert.equal((await post('/admin/projects/save',{...baseProject})).status,403);
+ assert.equal((await post('/admin/projects/save',{...baseProject,id:'',revision:'0',csrf:'wrong'},cookie)).status,403);
+ const p=await make('projects',baseProject),p2=await make('projects',{...baseProject,title:'دوم'});
+ const opp=await make('opportunities',{...baseOpp,project_id:p,partner_id:''});
+ assert.equal((await save('tasks',{...baseTask,project_id:p2,opportunity_id:opp})).status,400);
+ assert.equal((await save('opportunities',{...baseOpp,amount:'100',currency:'',project_id:p,partner_id:''})).status,400);
+ assert.equal((await save('opportunities',{...baseOpp,id:opp,project_id:p2,partner_id:''})).status,400);
+ assert.equal((await save('contracts',{...baseContract,opportunity_id:opp,stage:'signed'})).status,400);
+ assert.equal((await save('contracts',{...baseContract,opportunity_id:opp,stage:'signed',signed_on:'2026-02-30'})).status,400);
+ assert.equal((await save('contracts',{...baseContract,opportunity_id:opp,stage:'signed',signed_on:'2026-02-28'})).status,303);
+ assert.equal(sql.prepare('SELECT count(*) n FROM crm_tasks').get().n,0);
+ assert.equal(sql.prepare('SELECT count(*) n FROM crm_contracts').get().n,1);
+});
+test('tracking in both languages exposes only status, requires matching email and rate limits',async()=>{
+ const {sql,get,post,cookie,csrf}=await flow();
+ assert.equal((await post('/apply',inquiry)).status,201);
+ const id=sql.prepare('SELECT id FROM inquiries').get().id;
+ await post('/admin/inquiries/update',{id,revision:'0',status:'review',notes:'SECRET_PRIVATE',csrf},cookie);
+ const form=await get('/track?lang=fa');assert.equal(form.status,200);assert.match(await form.text(),/پیگیری درخواست همکاری/);
+ assert.match(form.headers.get('Cache-Control'),/no-store/);
+ assert.equal((await post('/track',{reference:id,email:'wrong@example.test'})).status,404);
+ assert.equal((await post('/track',{reference:id,email:inquiry.email},'','https://bad.test')).status,400);
+ const result=await post('/track?lang=en',{reference:id,email:'TEST@EXAMPLE.TEST'});assert.equal(result.status,200);
+ const html=await result.text();assert.match(html,/Under review/);assert.doesNotMatch(html,/SECRET_PRIVATE|example\.test|استودیو آزمون/);
+ for(let i=0;i<10;i++)assert.equal((await post('/track',{reference:id,email:'wrong@example.test'})).status,404);
+ assert.equal((await post('/track',{reference:id,email:inquiry.email})).status,429);
+ assert.equal(sql.prepare('SELECT count FROM tracking_rate').get().count,12);
+ assert.match(sql.prepare('SELECT fingerprint FROM tracking_rate').get().fingerprint,/^[a-f0-9]{64}$/);
+});

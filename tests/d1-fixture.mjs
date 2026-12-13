@@ -13,6 +13,7 @@ export function setup(){
   CREATE TABLE audit_log(id INTEGER PRIMARY KEY AUTOINCREMENT,actor TEXT NOT NULL,action TEXT NOT NULL,target TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
  `);
  sql.exec(readFileSync(new URL('../migrations/0003_operations.sql',import.meta.url),'utf8'));
+ sql.exec(readFileSync(new URL('../migrations/0004_crm.sql',import.meta.url),'utf8'));
  const db={
   prepare(query){const bind=(...args)=>{const params=args.map(v=>v instanceof ArrayBuffer?new Uint8Array(v):v);return ({
     run:async()=>/^\s*SELECT\b/i.test(query)?{success:true,results:sql.prepare(query).all(...params),meta:{changes:0}}:({success:true,meta:{changes:Number(sql.prepare(query).run(...params).changes)}}),

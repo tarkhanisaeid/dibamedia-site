@@ -1,0 +1,33 @@
+import {boundedForm,recordId,stages} from './operations.js';
+import {configured} from './auth.js';
+import {publicCss} from './public-style.js';
+import {esc} from './media.js';
+const enStages={new:'Received',review:'Under review',qualified:'Ready for follow-up',negotiation:'In discussion',closed:'Closed',declined:'Not a fit'};
+const copy={
+ fa:{title:'پیگیری درخواست همکاری',intro:'برای مشاهده وضعیت درخواست، کد دریافت‌شده پس از ثبت و همان ایمیل ثبت‌شده را وارد کنید.',id:'کد پرونده',email:'ایمیل ثبت‌شده',submit:'مشاهده وضعیت',back:'بازگشت به دیبامدیا',stage:'وضعیت درخواست',updated:'آخرین به‌روزرسانی',missing:'درخواستی با این مشخصات پیدا نشد. کد و ایمیل را دوباره بررسی کنید.',invalid:'کد یا ایمیل معتبر نیست.',limited:'تعداد تلاش‌ها بیش از حد مجاز است. فردا دوباره تلاش کنید.',unavailable:'پیگیری در حال حاضر در دسترس نیست.',note:'این وضعیت مربوط به درخواست اولیه همکاری است، نه تأیید فروش یا قرارداد.'},
+ en:{title:'Track your application',intro:'Enter the reference code from your submission and the email address used to apply.',id:'Reference code',email:'Application email',submit:'Check status',back:'Back to Diba Media',stage:'Application status',updated:'Last updated',missing:'No application matches those details. Please check your reference and email.',invalid:'Enter a valid reference and email.',limited:'Too many attempts. Try again tomorrow.',unavailable:'Tracking is temporarily unavailable.',note:'This is the initial application status, not a confirmation of a sale or contract.'}
+};
+const headers={'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex,nofollow','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"};
+function page(locale,status=200,message='',row=null){
+ const t=copy[locale],l=locale==='fa';
+ return new Response('<!doctype html><html lang="'+locale+'" dir="'+(l?'rtl':'ltr')+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>'+t.title+' | Diba Media</title><style>'+publicCss+'</style></head><body><main class="result-page"><a class="brand" href="'+(l?'/':'/en/')+'"><img src="/assets/img/mark.png" alt=""><span><strong>'+(l?'دیبامدیا':'Diba Media')+'</strong></span></a><div style="height:24px"></div><h1>'+t.title+'</h1><p>'+t.intro+'</p>'+(row?'<div class="join-card" role="status" style="margin:18px 0"><h2>'+t.stage+': '+esc((l?stages:enStages)[row.status])+'</h2><p>'+t.updated+': <time>'+esc(row.updated_at.slice(0,10))+'</time></p><p>'+t.note+'</p></div>':message?'<p role="alert">'+esc(t[message])+'</p>':'')+'<form class="join-card" method="post" action="/track?lang='+locale+'"><div class="field"><label for="reference">'+t.id+'</label><input name="reference" id="reference" type="text" dir="ltr" maxlength="36" required autocomplete="off" spellcheck="false"></div><div class="field"><label for="email">'+t.email+'</label><input name="email" id="email" type="email" dir="ltr" maxlength="254" required autocomplete="email"></div><button class="btn" type="submit">'+t.submit+'</button></form><p><a href="'+(l?'/':'/en/')+'">'+t.back+'</a></p></main></body></html>',{status,headers});
+}
+async function digest(request,secret,day){
+ const enc=new TextEncoder(),key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',key,enc.encode('dibamedia-tracking-v1:'+day+':'+(request.headers.get('CF-Connecting-IP')||'unknown')))),x=>x.toString(16).padStart(2,'0')).join('');
+}
+export async function tracking(request,env){
+ const locale=new URL(request.url).searchParams.get('lang')==='en'?'en':'fa';
+ if(request.method==='GET')return page(locale);
+ if(request.method!=='POST')return new Response('Method not allowed',{status:405,headers:{...headers,Allow:'GET, POST'}});
+ try{
+  const d=await boundedForm(request,2048),id=d.reference?.trim().toLowerCase(),email=d.email?.trim().toLowerCase();
+  if(!recordId(id)||!email||email.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(email))return page(locale,400,'invalid');
+  if(!configured(env)||!env.CMS_DB)return page(locale,503,'unavailable');
+  const db=env.CMS_DB,day=new Date().toISOString().slice(0,10),fp=await digest(request,env.CMS_ADMIN_KEY,day);
+  const res=await db.batch([db.prepare("DELETE FROM tracking_rate WHERE day < date('now','-2 day')"),db.prepare("INSERT INTO tracking_rate(day,fingerprint,count) SELECT ?,?,1 WHERE COALESCE((SELECT SUM(count) FROM tracking_rate WHERE day=?),0)<2000 ON CONFLICT(day,fingerprint) DO UPDATE SET count=count+1 WHERE count<12").bind(day,fp,day)]);
+  if(res[1].meta.changes!==1)return page(locale,429,'limited');
+  const row=await db.prepare('SELECT status,updated_at FROM inquiries WHERE id=? AND lower(email)=?').bind(id,email).first();
+  return row?page(locale,200,'',row):page(locale,404,'missing');
+ }catch(e){return page(locale,e instanceof TypeError?400:503,e instanceof TypeError?'invalid':'unavailable');}
+}

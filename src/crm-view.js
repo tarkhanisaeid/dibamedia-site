@@ -1,0 +1,84 @@
+import {crm,definition,table,getRecord,today} from './crm.js';
+import {recordId,markets} from './operations.js';
+import {esc} from './media.js';
+import {hidden} from './editor-view.js';
+const url=(kind,id)=>'/admin/'+kind+(id?'?id='+encodeURIComponent(id):'');
+const link=(kind,id,label)=>'<a href="'+url(kind,id)+'">'+esc(label)+'</a>';
+const btn=(href,label,secondary=false)=>'<a class="btn '+(secondary?'secondary':'')+'" href="'+esc(href)+'">'+esc(label)+'</a>';
+const badge=(kind,stage)=>'<span class="pill '+(['active','won','signed','completed','done','in_execution'].includes(stage)?'pub':['onhold','assessment','todo','draft','identified'].includes(stage)?'pending':'')+'">'+esc(definition(kind).fields.stage.options[stage])+'</span>';
+const options=(o,current)=>Object.entries(o).map(([k,v])=>'<option value="'+esc(k)+'" '+(k===current?'selected':'')+'>'+esc(v)+'</option>').join('');
+const dt=d=>esc(String(d||'').slice(0,10)||'—');
+const rowTitle=r=>r.title||r.name;
+const queryFor=k=>k==='inquiries'?'SELECT id,name,organization FROM inquiries':'SELECT id,title FROM '+table(k);
+async function relationOptions(db,k,current,onlyProject){
+ const where=k==='opportunities'&&onlyProject?' WHERE project_id=?':'';
+ const {results}=await db.prepare(queryFor(k)+where+' ORDER BY '+(k==='inquiries'?'created_at DESC':'title COLLATE NOCASE')+' LIMIT 500').bind(...(where?[onlyProject]:[])).all();
+ if(current&&!results.some(r=>r.id===current)){const r=await db.prepare(queryFor(k)+' WHERE id=?').bind(current).first();if(r)results.unshift(r);}
+ return Object.fromEntries(results.map(r=>[r.id,r.title||[r.organization,r.name].filter(Boolean).join(' · ')]));
+}
+async function field(db,key,f,r,isNew,kind){
+ const v=r[key]??(f.options&&f.required?Object.keys(f.options)[0]:'');
+ if(f.type==='ref'){
+  const choices=await relationOptions(db,f.kind,v,kind==='tasks'&&key==='opportunity_id'?r.project_id:null);
+  if(f.immutable&&!isNew)return '<div class="field"><label>'+esc(f.label)+'</label><p>'+(v?link(f.kind,v,choices[v]||v):'—')+'</p>'+hidden(key,v)+'</div>';
+  return '<div class="field"><label>'+esc(f.label)+'<select name="'+key+'" '+(f.required?'required':'')+'><option value="">'+(f.required?'انتخاب کنید':'بدون ارتباط')+'</option>'+options(choices,v)+'</select></label>'+(f.required&&!Object.keys(choices).length?'<p class="hint">ابتدا '+link(f.kind,'new',definition(f.kind).singular+' جدید')+' ایجاد کنید.</p>':'')+'</div>';
+ }
+ let control;
+ if(f.options)control='<select name="'+key+'" '+(f.required?'required':'')+'>'+(!f.required?'<option value="">—</option>':'')+options(f.options,v)+'</select>';
+ else if(f.type==='textarea')control='<textarea name="'+key+'" maxlength="'+f.max+'" rows="6" dir="auto">'+esc(v)+'</textarea>';
+ else control='<input name="'+key+'" type="'+(['date','email'].includes(f.type)?f.type:'text')+'" '+(f.required?'required ':'')+(f.max?'maxlength="'+f.max+'" ':'')+(f.type==='amount'?'inputmode="decimal" ':'')+'dir="'+(['date','email','amount'].includes(f.type)?'ltr':'auto')+'" value="'+esc(v)+'">';
+ return '<div class="field"><label>'+esc(f.label)+(f.type==='date'?' (میلادی)':'')+control+'</label></div>';
+}
+async function related(db,kind,r){
+ const spec=kind==='projects'?[['opportunities','project_id','project'],['tasks','project_id','project']]:kind==='partners'?[['opportunities','partner_id','partner']]:kind==='opportunities'?[['contracts','opportunity_id','opportunity'],['tasks','opportunity_id','opportunity']]:[];
+ const blocks=[];
+ for(const [k,col,param] of spec){
+  const {results}=await db.prepare('SELECT id,title,stage FROM '+table(k)+' WHERE '+col+'=? ORDER BY updated_at DESC LIMIT 30').bind(r.id).all();
+  blocks.push('<article><div class="panel-head"><h2>'+definition(k).label+'</h2>'+btn(url(k,'new')+'&'+param+'='+r.id,'+ ثبت '+definition(k).singular,true)+'</div>'+(results.length?results.map(x=>'<a class="track" href="'+url(k,x.id)+'"><b>'+esc(x.title)+'</b>'+badge(k,x.stage)+'</a>').join(''):'<div class="empty">هنوز مورد مرتبطی ثبت نشده است.</div>')+'</article>');
+ }
+ return blocks.join('');
+}
+export async function crmView(db,actor,kind,params){
+ const def=definition(kind),id=params.get('id'),notice=params.get('done')==='1'?'<p class="notice">تغییرات ثبت شد.</p>':'';
+ if(id){
+  let r={},isNew=id==='new';
+  if(!isNew){r=await getRecord(db,kind,id);if(!r)return '<h1>رکورد پیدا نشد</h1>'+btn(url(kind),'بازگشت');}
+  else{
+   for(const [param,key,k] of [['inquiry','inquiry_id','inquiries'],['project','project_id','projects'],['partner','partner_id','partners'],['opportunity','opportunity_id','opportunities']]){
+    const v=params.get(param);if(!v||!def.fields[key])continue;
+    if(!recordId(v))throw new TypeError('Invalid related record');
+    const source=await db.prepare('SELECT * FROM '+(k==='inquiries'?'inquiries':table(k))+' WHERE id=?').bind(v).first();if(!source)throw new TypeError('Unknown related record');
+    r[key]=source.id;
+    if(k==='inquiries'){
+     const existing=await db.prepare('SELECT id,title FROM crm_projects WHERE inquiry_id=?').bind(v).first();if(existing)return '<h1>این پرونده قبلاً به پروژه متصل شده است</h1>'+btn(url('projects',existing.id),existing.title);
+     Object.assign(r,{title:'تجاری‌سازی · '+(source.organization||source.name),market:source.market,asset:source.asset,service:source.service,notes:source.description});
+    }
+    if(source.market&&def.fields.market)r.market=source.market;
+    if(kind==='tasks'&&k==='opportunities')r.project_id=source.project_id;
+   }
+  }
+  const controls=await Promise.all(Object.entries(def.fields).map(([key,f])=>field(db,key,f,r,isNew,kind)));
+  const history=isNew?[]:(await db.prepare('SELECT stage,action,created_at FROM crm_events WHERE kind=? AND record_id=? ORDER BY id DESC LIMIT 50').bind(kind,id).all()).results;
+  return notice+'<div class="titlebar"><div><h1>'+esc(isNew?'ثبت '+def.singular+' جدید':rowTitle(r))+'</h1><p>'+esc(def.hint)+'</p></div>'+btn(url(kind),'بازگشت به '+def.label,true)+'</div><div class="split"><div><article><form method="post" action="'+url(kind)+'/save">'+hidden('csrf',actor.csrf)+hidden('id',isNew?'':r.id)+hidden('revision',r.revision??0)+'<div class="crm-fields">'+controls.join('')+'</div><button>ذخیره '+def.singular+'</button></form></article>'+(!isNew?await related(db,kind,r):'')+'</div><aside class="panel"><h2>تاریخچه تغییرات</h2>'+(isNew?'<p class="hint">پس از ذخیره اولیه، تاریخچه و ارتباط‌ها فعال می‌شوند.</p>':history.map(x=>'<div class="track"><div>'+badge(kind,x.stage)+'<small style="display:block">'+(x.action==='create'?'ثبت اولیه':'به‌روزرسانی')+'</small></div><small>'+dt(x.created_at)+'</small></div>').join(''))+'<p class="hint">اطلاعات این بخش فقط برای مدیر قابل مشاهده است.</p></aside></div>';
+ }
+ const stage=params.get('stage')||'all',q=(params.get('q')||'').trim(),pn=Number(params.get('page')||1);
+ if((stage!=='all'&&!Object.hasOwn(def.fields.stage.options,stage))||q.length>120||!Number.isInteger(pn)||pn<1||pn>10000)throw new TypeError('Invalid filters');
+ const cond=[],args=[];
+ if(stage!=='all'){cond.push('stage=?');args.push(stage);}
+ if(q){cond.push('instr(lower(title), lower(?))>0');args.push(q);}
+ const {results}=await db.prepare('SELECT * FROM '+table(kind)+(cond.length?' WHERE '+cond.join(' AND '):'')+' ORDER BY updated_at DESC,id DESC LIMIT 31 OFFSET ?').bind(...args,(pn-1)*30).all();
+ const extra=kind==='tasks'?'سررسید':kind==='contracts'?'شماره قرارداد':kind==='opportunities'?'ارزش پیشنهادی':'بازار';
+ const detail=r=>kind==='tasks'?dt(r.due_on):kind==='contracts'?esc(r.reference_no||'—'):kind==='opportunities'?esc(r.amount?r.amount+' '+r.currency:'—'):esc(markets[r.market]||'—');
+ const list=results.slice(0,30).map(r=>'<tr><td><b>'+link(kind,r.id,r.title)+'</b></td><td>'+badge(kind,r.stage)+'</td><td>'+detail(r)+'</td><td>'+dt(r.updated_at)+'</td><td>'+btn(url(kind,r.id),'باز کردن',true)+'</td></tr>').join('');
+ const pager=p=>url(kind)+'?'+new URLSearchParams({stage,q,page:String(p)}).toString();
+ return '<div class="titlebar"><div><h1>'+def.label+'</h1><p>'+def.hint+'</p></div>'+btn(url(kind,'new'),'+ '+def.singular+' جدید')+'</div><article><form class="actions crm-filter" method="get" action="'+url(kind)+'"><input name="q" placeholder="جست‌وجوی عنوان" maxlength="120" value="'+esc(q)+'"><select name="stage" aria-label="فیلتر مرحله">'+options({all:'همه مراحل',...def.fields.stage.options},stage)+'</select><button class="secondary">فیلتر</button></form>'+(list?'<div class="table-scroll"><table><thead><tr><th>عنوان</th><th>مرحله</th><th>'+extra+'</th><th>آخرین تغییر</th><th>مدیریت</th></tr></thead><tbody>'+list+'</tbody></table></div>':'<div class="empty">رکوردی با این شرایط وجود ندارد.<p>برای شروع، '+btn(url(kind,'new'),def.singular+' جدید',true)+' را ثبت کنید.</p></div>')+'<div class="actions" style="margin-top:16px">'+(pn>1?btn(pager(pn-1),'صفحه قبل',true):'')+(results.length>30?btn(pager(pn+1),'صفحه بعد',true):'')+'</div></article>';
+}
+export async function crmDashboard(db){
+ const count={};for(const k of Object.keys(crm)){const r=await db.prepare('SELECT stage,count(*) AS n FROM '+table(k)+' GROUP BY stage').all();count[k]=Object.fromEntries(r.results.map(x=>[x.stage,x.n]));}
+ const total=k=>Object.values(count[k]).reduce((a,b)=>a+b,0);
+ const d=today(),due=await db.prepare("SELECT COUNT(*) AS n FROM crm_tasks WHERE stage IN ('todo','doing') AND due_on<>'' AND due_on<?").bind(d).first();
+ const tasks=await db.prepare("SELECT id,title,due_on,priority FROM crm_tasks WHERE stage IN ('todo','doing') ORDER BY CASE WHEN due_on='' THEN 1 ELSE 0 END,due_on,CASE WHEN priority='high' THEN 0 ELSE 1 END LIMIT 6").all();
+ const cards=Object.keys(crm).map(k=>'<a class="stat crm-stat" href="'+url(k)+'"><small>'+crm[k].label+'</small><strong>'+total(k)+'</strong><span>مشاهده و مدیریت ←</span></a>').join('');
+ const bars=Object.entries(crm.opportunities.fields.stage.options).map(([k,label])=>{const n=count.opportunities[k]||0;return '<div class="chart-line"><div><span>'+esc(label)+'</span><b>'+n+'</b></div><div class="chart-track"><span style="background:#298979;width:'+(total('opportunities')?n/total('opportunities')*100:0)+'%"></span></div></div>';}).join('');
+ return '<div class="titlebar"><div><h1>داشبورد عملیات تجاری‌سازی</h1><p>از درخواست همکاری تا پروژه، فرصت، قرارداد و اقدام بعدی</p></div>'+btn(url('projects','new'),'+ پروژه جدید')+'</div><div class="grid crm-grid">'+cards+'</div><div class="tracks" style="margin-top:20px"><article><div class="panel-head"><h2>قیف فرصت‌های تجاری</h2>'+btn(url('opportunities'),'مشاهده',true)+'</div>'+bars+'<p class="hint">تعداد فرصت‌ها در مراحل مختلف؛ نه درآمد یا فروش قطعی.</p></article><article><div class="panel-head"><h2>اقدام‌های پیش رو</h2><span class="pill '+(due.n?'pending':'pub')+'">'+due.n+' سررسید گذشته</span></div>'+(tasks.results.length?tasks.results.map(t=>'<a class="track" href="'+url('tasks',t.id)+'"><b>'+esc(t.title)+'</b><small dir="ltr">'+dt(t.due_on)+'</small></a>').join(''):'<div class="empty">هنوز کار بازی ثبت نشده است.</div>')+btn(url('tasks','new'),'+ ثبت کار بعدی',true)+'</article></div>';
+}

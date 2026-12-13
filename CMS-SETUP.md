@@ -81,3 +81,10 @@ metrics are included. Source illustrations in artwork/ are conceptual.
 
 Run `node --test tests/*.test.mjs` before deploying. Admin credentials and
 already uploaded user media must be preserved. No paid services are enabled.
+
+### v0.5 — Private operations CRM / public application tracking
+Apply `migrations/0004_crm.sql` to the existing CMS_DB before deploying the Worker. This is an additive migration.
+- Admin: Projects, Partners, Opportunities, Contracts, Tasks. Create a project directly or from a submitted inquiry. Project/inquiry, opportunity/project, contract/opportunity and task/project links are fixed after creation; optional partner and task/opportunity links remain editable. The task's opportunity must belong to its project. Stage changes are manual and independent.
+- Search by title and filter list by stage. The relationship selector shows up to 500 recent/alphabetically ordered records plus the current selection. Dashboard uses real record counts, and money is not summed across currencies. Due-date day boundaries use America/Santiago.
+- Public `/track?lang=fa` and `/track?lang=en`: POST reference and matching application email, show only the intake stage and last update date. No email or reference in a URL. Daily limits use keyed, rotating IP digests. No outbound email or electronic signing is included.
+- Run `node --test tests/*.test.mjs` against the local in-memory D1 adapter.

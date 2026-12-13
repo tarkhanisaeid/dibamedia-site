@@ -17,6 +17,7 @@
       "/admin/*",
       "/media/*",
       "/apply",
+      "/track",
       "/fa",
       "/fa/",
       "/robots.txt",

@@ -12,6 +12,8 @@ import {renderContent} from './render-content.js';
 import {publicPage} from './public-site.js';
 import {updateInquiry,writeUpdate} from './operations.js';
 import {operationsSummary,charts,inquiryView,updatesView} from './operations-view.js';
+import {crm,writeRecord} from './crm.js';
+import {crmView,crmDashboard} from './crm-view.js';
 
 const redirect=(location,extra={})=>new Response(null,{status:303,headers:{...headers,Location:location,...extra}});
 const login=(message='',status=200)=>page('<article class="login"><h1>دیبامدیا | ورود مدیر</h1><p>پنل مستقل مدیریت محتوا</p>'+(message?'<p class="notice">'+esc(message)+'</p>':'')+'<form method="post" action="/admin/login"><label>کلید ورود اختصاصی<input type="password" name="key" dir="ltr" autocomplete="current-password" minlength="64" maxlength="64" required></label><p><button>ورود به پنل</button></p></form><a href="/">بازگشت به سایت</a></article>',status);
@@ -83,6 +85,13 @@ export async function admin(request,env){
  if(!user) return method==='GET'?redirect('/admin/login'):page('<h1>ورود لازم است</h1>',403);
  try{
    if(method==='POST'){
+     const crmKind=path.split('/')[2];
+     if(Object.hasOwn(crm,crmKind)&&path==='/admin/'+crmKind+'/save'){
+       const data=await form(request,32000);
+       if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
+       const result=await writeRecord(env.CMS_DB,crmKind,data,user);
+       return result.saved?redirect('/admin/'+crmKind+'?id='+result.id+'&done=1'):page('<h1>رکورد تغییر کرده یا قبلاً ثبت شده است</h1><a href="/admin/'+crmKind+'">بازگشت و بازخوانی</a>',409,{},user,crmKind);
+     }
      if(path==='/admin/inquiries/update'||['/admin/updates/save','/admin/updates/publish','/admin/updates/unpublish'].includes(path)){
        const data=await form(request,32000);
        if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
@@ -108,6 +117,8 @@ export async function admin(request,env){
    if(path.startsWith('/admin/media/file/')&&['GET','HEAD'].includes(method))return await serveMedia(env.CMS_DB,path.slice('/admin/media/file/'.length),true,method==='HEAD');
    if(method!=='GET')return page('<h1>روش نامعتبر</h1>',405,{Allow:'GET, POST'},user);
    if(path==='/admin/ui.js')return new Response(uiScript,{headers:{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+   const crmKind=path.split('/')[2];
+   if(Object.hasOwn(crm,crmKind)&&path==='/admin/'+crmKind)return page(await crmView(env.CMS_DB,user,crmKind,url.searchParams),200,{},user,crmKind);
    if(path==='/admin/inquiries')return page((url.searchParams.get('done')==='1'?'<p class="notice">پرونده به‌روزرسانی شد.</p>':'')+await inquiryView(env.CMS_DB,user,{id:url.searchParams.get('id'),status:url.searchParams.get('status')||'all',page:url.searchParams.has('page')?revisionNumber(url.searchParams.get('page')):1}),200,{},user,'inquiries');
    if(path==='/admin/updates')return page((url.searchParams.get('done')==='1'?'<p class="notice">اطلاعیه به‌روزرسانی شد.</p>':'')+await updatesView(env.CMS_DB,user,url.searchParams.get('id')),200,{},user,'updates');
    if(path==='/admin/media')return page(await mediaView(env.CMS_DB,user,{locale:url.searchParams.get('lang'),section:url.searchParams.get('section'),uploaded:url.searchParams.get('uploaded')==='1'}),200,{},user,'media');
@@ -131,6 +142,6 @@ export async function admin(request,env){
    }
    if(path!=='/admin'&&path!=='/admin/') return page('<h1>صفحه یافت نشد</h1>',404,{},user);
    const {results}=await env.CMS_DB.prepare('SELECT locale,section,draft,published FROM content').all();
-   return page(charts(await operationsSummary(env.CMS_DB))+dashboard(results,await listMedia(env.CMS_DB),true),200,{},user,'dashboard');
+   return page(await crmDashboard(env.CMS_DB)+charts(await operationsSummary(env.CMS_DB))+dashboard(results,await listMedia(env.CMS_DB),true),200,{},user,'dashboard');
  }catch(error){return page('<h1>عملیات انجام نشد</h1><p>'+ (error instanceof TypeError?'اطلاعات ورودی نامعتبر است.':'خطا در دریافت یا ذخیره اطلاعات؛ دوباره تلاش کنید.')+'</p><a href="/admin">بازگشت به داشبورد</a>',error instanceof TypeError?400:503,{},user);}
 }
