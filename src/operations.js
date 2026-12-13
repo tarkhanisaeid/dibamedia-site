@@ -27,14 +27,14 @@ async function fingerprint(request,key,day){
  return Array.from(new Uint8Array(buf),b=>b.toString(16).padStart(2,'0')).join('');
 }
 export async function submitInquiry(request,env){
- const data=await boundedForm(request),locale=data.locale==='en'?'en':'fa';
+ const data=await boundedForm(request,64000),locale=data.locale==='en'?'en':'fa';
  if(data.website)return {ok:false,status:400,locale};
  if(data.consent!=='yes'||!valid(markets,data.market)||!valid(assets,data.asset)||!valid(services,data.service)||!valid(rights,data.rights))throw new TypeError('Missing consent or category');
  const name=keyText(data,'name',120,2),organization=keyText(data,'organization',160),email=keyText(data,'email',254,3),phone=keyText(data,'phone',40),descriptionRaw=keyText(data,'description',3500,12);
  const visitor=data.visitor||'general';
  const roles={owner:'صاحب اثر',project:'صاحب پروژه',investor:'سرمایه‌گذار',manufacturer:'تولیدکننده',buyer:'خریدار محتوا',brand:'برند یا سفارش‌دهنده',partner:'شریک تجاری',institution:'نهاد',expert:'متخصص',general:'عمومی'};
  if(!valid(roles,visitor))throw new TypeError('Invalid visitor');
- const description=visitor==='general'?descriptionRaw:('[نوع مراجعه‌کننده: '+roles[visitor]+']\n'+keyText(data,'detail0',300,1)+'\n'+keyText(data,'detail1',300,1)+'\n\n'+descriptionRaw);
+ const description='[نوع مراجعه‌کننده: '+roles[visitor]+']\n'+(visitor==='general'?'':keyText(data,'detail0',300,1)+'\n'+keyText(data,'detail1',300,1)+'\n\n')+descriptionRaw;
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new TypeError('Invalid email');
  if(!env.CMS_ADMIN_KEY||!env.CMS_DB)return {ok:false,status:503,locale};
  const db=env.CMS_DB,id=crypto.randomUUID(),day=new Date().toISOString().slice(0,10),digest=await fingerprint(request,env.CMS_ADMIN_KEY,day);
@@ -61,6 +61,14 @@ export function inquiryWork(notes){
 export async function updateInquiry(db,data,actor){
  if(!recordId(data.id)||!valid(stages,data.status)||!/^(0|[1-9]\d*)$/.test(data.revision||'')||!Number.isSafeInteger(Number(data.revision)))throw new TypeError('Invalid inquiry');
  const plain=keyText(data,'notes',6000),rev=Number(data.revision);
+ // Older open admin forms can update status without erasing newly assigned work.
+ const fields=['work_owner','work_priority','work_due','work_next'];
+ if(fields.every(k=>!Object.hasOwn(data,k))){
+  const existing=await db.prepare('SELECT notes FROM inquiries WHERE id=? AND revision=?').bind(data.id,rev).first();
+  if(!existing)return false;
+  const previous=inquiryWork(existing.notes);
+  data={...data,work_owner:previous.owner,work_priority:previous.priority,work_due:previous.due,work_next:previous.next};
+ }
  const owner=keyText(data,'work_owner',120),priority=data.work_priority,due=keyText(data,'work_due',10),next=keyText(data,'work_next',300);
  if(!valid(inquiryPriorities,priority)|| (due&&(!/^\d{4}-\d{2}-\d{2}$/.test(due)||!Number.isFinite(Date.parse(due))||new Date(due).toISOString().slice(0,10)!==due)))throw new TypeError('Invalid work details');
  const notes='DIBA-WORK-V1\n'+JSON.stringify({owner,priority,due,next})+'\n'+plain;

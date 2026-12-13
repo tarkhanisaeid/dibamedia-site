@@ -93,7 +93,7 @@ export async function admin(request,env){
        return result.saved?redirect('/admin/'+crmKind+'?id='+result.id+'&done=1'):page('<h1>رکورد تغییر کرده یا قبلاً ثبت شده است</h1><a href="/admin/'+crmKind+'">بازگشت و بازخوانی</a>',409,{},user,crmKind);
      }
      if(path==='/admin/inquiries/update'||['/admin/updates/save','/admin/updates/publish','/admin/updates/unpublish'].includes(path)){
-       const data=await form(request,32000);
+       const data=await form(request,100000);
        if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
        if(path==='/admin/inquiries/update'){
          const saved=await updateInquiry(env.CMS_DB,data,user);

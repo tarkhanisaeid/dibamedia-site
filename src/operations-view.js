@@ -48,7 +48,7 @@ export async function inquiryView(db,actor,{id,status='all',page=1,visitor='all'
  if(visitor!=='all'&&!Object.hasOwn(visitorLabels,visitor))throw new TypeError('Invalid visitor');
  const clauses=[],params=[];
  if(status!=='all'){clauses.push('status=?');params.push(status);}
- if(visitor==='general'){clauses.push("description NOT LIKE ?");params.push('[نوع مراجعه‌کننده: %');}
+ if(visitor==='general'){clauses.push("(description NOT LIKE ? OR description LIKE ?)");params.push('[نوع مراجعه‌کننده: %','[نوع مراجعه‌کننده: عمومی]%');}
  else if(visitor!=='all'){clauses.push('description LIKE ?');params.push('[نوع مراجعه‌کننده: '+visitorLabels[visitor]+']%');}
  const query='SELECT id,name,organization,asset,market,service,status,created_at,description,notes FROM inquiries '+(clauses.length?'WHERE '+clauses.join(' AND ')+' ':'')+'ORDER BY created_at DESC,id DESC LIMIT 31 OFFSET ?';
  const {results}=await db.prepare(query).bind(...params,(page-1)*30).all();

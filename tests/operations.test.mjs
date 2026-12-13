@@ -69,3 +69,54 @@ test('card copy can be changed independently without old form compatibility regr
  assert.equal((await post('/admin/save',{locale:'fa',section:'services',revision:'0',csrf,title:'',description:'',card_1_title:'خدمت جدید',card_1_body:'شرح جدید'},cookie)).status,303);
  assert.equal(JSON.parse(sql.prepare('SELECT draft FROM content').get().draft).card_1_title,'خدمت جدید');
 });
+test('all nine application pathways work in both languages, with research directed to public updates', async()=>{
+ const {get,post,sql,cookie}=await flow();
+ const roles=['owner','project','investor','manufacturer','buyer','brand','partner','institution','expert'];
+ for(const locale of ['fa','en']){
+  const root=locale==='fa'?'/':'/en/';
+  const home=await (await get(root)).text();
+  for(const role of roles){
+   assert.ok(home.includes('?visitor='+role+'#join'));
+   const html=await (await get(root+'?visitor='+role)).text();
+   assert.match(html,new RegExp('name="visitor" value="'+role+'"'));
+   const join=html.slice(html.indexOf('class="join-grid"'));
+   assert.equal((join.match(/class="join-card"/g)||[]).length,1);
+   assert.match(join,/name="detail0"[^>]*required/);
+   assert.match(join,/name="detail1"[^>]*required/);
+   assert.ok(html.includes((locale==='fa'?'/en/':'/')+'?visitor='+role+'#join'));
+  }
+  assert.match(home,/href="#activity"/);
+ }
+ const redirect=await get('/en?visitor=investor');assert.equal(redirect.status,301);
+ assert.equal(redirect.headers.get('Location'),origin+'/en/?visitor=investor');
+ for(const [i,visitor] of roles.entries()){
+  const response=await post('/apply?lang=fa',{...payload,visitor,detail0:'جزئیات اول',detail1:'جزئیات دوم'},'',origin,'192.0.2.'+(10+i));
+  assert.equal(response.status,201);
+  const filtered=await (await get('/admin/inquiries?visitor='+visitor,cookie)).text();
+  assert.match(filtered,/کاربر آزمون/);
+ }
+ assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM inquiries').get().n,9);
+ assert.equal((await post('/apply',{...payload,visitor:'investor',detail0:'x'})).status,400);
+ assert.equal((await post('/apply',{...payload,visitor:'__proto__',detail0:'x',detail1:'y'})).status,400);
+ assert.equal((await post('/apply',{...payload,name:'GENERAL_TEST',visitor:'general',description:'[نوع مراجعه‌کننده: سرمایه‌گذار]\\nمتن آزمایشی'})).status,201);
+ const investor=await (await get('/admin/inquiries?visitor=investor',cookie)).text();
+ assert.doesNotMatch(investor,/GENERAL_TEST/);
+ const general=await (await get('/admin/inquiries?visitor=general',cookie)).text();
+ assert.match(general,/GENERAL_TEST/);
+});
+test('long Persian applications and private notes fit form byte limits; assigned work survives legacy edits',async()=>{
+ const {post,get,sql,cookie,csrf}=await flow();
+ const response=await post('/apply',{...payload,visitor:'owner',detail0:'آ'.repeat(300),detail1:'آ'.repeat(300),description:'آ'.repeat(3500)});
+ assert.equal(response.status,201);
+ const id=sql.prepare('SELECT id FROM inquiries').get().id;
+ const update={id,status:'review',notes:'ی'.repeat(6000),revision:'0',csrf,work_owner:'مسئول آزمون',work_priority:'urgent',work_due:'2020-01-01',work_next:'تماس آزمایشی'};
+ assert.equal((await post('/admin/inquiries/update',update,cookie)).status,303);
+ assert.equal((await post('/admin/inquiries/update',{...update,revision:'1',work_due:'2026-02-30'},cookie)).status,400);
+ assert.equal((await post('/admin/inquiries/update',{id,status:'qualified',notes:'یادداشت تازه',revision:'1',csrf},cookie)).status,303);
+ const detail=await (await get('/admin/inquiries?id='+id,cookie)).text();
+ assert.match(detail,/مسئول آزمون/);assert.match(detail,/تماس آزمایشی/);assert.match(detail,/یادداشت تازه/);
+ const dashboard=await (await get('/admin',cookie)).text();
+ assert.match(dashboard,/صف اقدام روزانه/);assert.match(dashboard,/تماس آزمایشی/);
+ const tracking=await (await post('/track?lang=en',{reference:id,email:payload.email})).text();
+ assert.match(tracking,/Ready for follow-up/);assert.doesNotMatch(tracking,/مسئول آزمون|تماس آزمایشی|یادداشت تازه/);
+});

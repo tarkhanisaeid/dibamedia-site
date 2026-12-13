@@ -7,7 +7,7 @@ import { renderContent } from './render-content.js';
 export default {
  async fetch(request,env){
   const path=new URL(request.url).pathname;
-  if(request.method==='GET'&&['/index.html','/fa','/fa/','/en/index.html','/en'].includes(path))return Response.redirect(new URL(path.startsWith('/en')?'/en/':'/',request.url),301);
+  if(request.method==='GET'&&['/index.html','/fa','/fa/','/en/index.html','/en'].includes(path)){const target=new URL(request.url);target.pathname=path.startsWith('/en')?'/en/':'/';return Response.redirect(target,301);}
   if(path==='/robots.txt'&&request.method==='GET')return new Response('User-agent: *\nDisallow: /admin\nDisallow: /apply\nDisallow: /track\nSitemap: https://dibamedia-site.tarkhani-saeid.workers.dev/sitemap.xml\n',{headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=3600'}});
   if(path==='/sitemap.xml'&&request.method==='GET')return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://dibamedia-site.tarkhani-saeid.workers.dev/</loc></url><url><loc>https://dibamedia-site.tarkhani-saeid.workers.dev/en/</loc></url></urlset>',{headers:{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'public, max-age=3600'}});
   if(path==='/track')return tracking(request,env);
