@@ -52,9 +52,18 @@ export async function inquiryStats(db){
  const {results}=await db.prepare('SELECT status,COUNT(*) AS n FROM inquiries GROUP BY status').all();
  return Object.fromEntries(Object.keys(stages).map(k=>[k,Number(results.find(x=>x.status===k)?.n||0)]));
 }
+export const inquiryPriorities={normal:'عادی',high:'زیاد',urgent:'فوری',low:'کم'};
+export function inquiryWork(notes){
+ const raw=String(notes||'');
+ if(!raw.startsWith('DIBA-WORK-V1\n'))return {owner:'',priority:'normal',due:'',next:'',notes:raw};
+ try{const end=raw.indexOf('\n',13),m=JSON.parse(raw.slice(13,end));return {owner:String(m.owner||''),priority:valid(inquiryPriorities,m.priority)?m.priority:'normal',due:String(m.due||''),next:String(m.next||''),notes:raw.slice(end+1)};}catch{return {owner:'',priority:'normal',due:'',next:'',notes:raw};}
+}
 export async function updateInquiry(db,data,actor){
  if(!recordId(data.id)||!valid(stages,data.status)||!/^(0|[1-9]\d*)$/.test(data.revision||'')||!Number.isSafeInteger(Number(data.revision)))throw new TypeError('Invalid inquiry');
- const notes=keyText(data,'notes',6000),rev=Number(data.revision);
+ const plain=keyText(data,'notes',6000),rev=Number(data.revision);
+ const owner=keyText(data,'work_owner',120),priority=data.work_priority,due=keyText(data,'work_due',10),next=keyText(data,'work_next',300);
+ if(!valid(inquiryPriorities,priority)|| (due&&(!/^\d{4}-\d{2}-\d{2}$/.test(due)||!Number.isFinite(Date.parse(due))||new Date(due).toISOString().slice(0,10)!==due)))throw new TypeError('Invalid work details');
+ const notes='DIBA-WORK-V1\n'+JSON.stringify({owner,priority,due,next})+'\n'+plain;
  const results=await db.batch([
  db.prepare('INSERT INTO inquiry_events(inquiry_id,status,actor) SELECT id,?,? FROM inquiries WHERE id=? AND revision=?').bind(data.status,actor.email,data.id,rev),
  db.prepare('UPDATE inquiries SET status=?,notes=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=?').bind(data.status,notes,data.id,rev)
