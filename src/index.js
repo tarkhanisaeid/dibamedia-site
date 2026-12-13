@@ -24,7 +24,7 @@ export default {
   const dynamic=request.method==='GET' && (path==='/'||path==='/en/');
   if(dynamic&&env.CMS_DB){
     const locale=path==='/'?'fa':'en';
-    return renderContent(await publicPage(env.CMS_DB,locale),env.CMS_DB,locale);
+    return renderContent(await publicPage(env.CMS_DB,locale,{visitor:new URL(request.url).searchParams.get('visitor')}),env.CMS_DB,locale);
   }
   // Asset validators do not represent the current D1 content version.
   let assetRequest=request;
