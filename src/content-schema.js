@@ -1,3 +1,4 @@
+import {imageSlots,isMediaId} from './media-slots.js';
 const sections = [
  ['hero','بنر اصلی','Hero',['kicker','title','description','note']],
  ['problem','ضرورت شکل‌گیری','Problem',['title']],
@@ -18,7 +19,8 @@ export function validateContent(section,value){
  if(!schema || !value || typeof value!=='object' || Array.isArray(value)) throw new TypeError('Invalid content');
  const entries=Object.entries(value);
  for(const [key,text] of entries){
-  if(!schema.keys.includes(key)||typeof text!=='string'||text.length>10000) throw new TypeError('Invalid field');
+  if(imageSlots[section]?.some(slot=>slot.key===key)){if(!isMediaId(text))throw new TypeError('Invalid image');}
+  else if(!schema.keys.includes(key)||typeof text!=='string'||text.length>10000) throw new TypeError('Invalid field');
  }
  return Object.fromEntries(entries);
 }

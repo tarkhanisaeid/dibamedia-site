@@ -29,7 +29,16 @@ single-admin release.
 - History: `/admin/history?lang=fa&section=hero`. Restore creates a new draft;
   the current public version stays unchanged until explicitly published.
 - Each mutation uses a revision check and an atomic D1 batch with an audit entry.
-- The existing first-release schema needs no migration.
+- Apply additive migration `migrations/0002_media.sql` before deploying the media release.
+- `/admin/media`: upload JPEG, PNG, or WebP, with optional bilingual alt text.
+  Stored images are limited to 1,000,000 bytes, 160 items, and 80 MB total.
+  Larger browser uploads are resized and transcoded to WebP client-side when supported.
+- Each of the 11 sections in each language has its own editor, including 30 optional
+  image placements per language (section illustration and individual article cards).
+  Select images, save draft, open the private preview, then publish. Uploaded files
+  are not publicly readable until a published section references them. Removing
+  a placement does not delete the source file, so history restoration remains valid.
+- Media uses the existing free D1 database, not R2, Images, or an external service.
 - No database changes or public deployment should be performed for test data.
 
 ## Tests and deployment
