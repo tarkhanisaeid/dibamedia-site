@@ -1,0 +1,2 @@
+CREATE TABLE IF NOT EXISTS deal_events (id TEXT PRIMARY KEY, opportunity_id TEXT NOT NULL REFERENCES crm_opportunities(id), kind TEXT NOT NULL CHECK(kind IN ('meeting','call','proposal','followup','note')), subject TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', actor TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS deal_events_opportunity_idx ON deal_events(opportunity_id,created_at,id);
