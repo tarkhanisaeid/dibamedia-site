@@ -1,5 +1,6 @@
 import {validOrigin} from './auth.js';
-import {esc} from './media.js';
+import {esc,checkMedia} from './media.js';
+import {readActivities,kinds} from './activity.js';
 export const stages={new:'تازه ثبت‌شده',review:'در حال بررسی',qualified:'آماده پیگیری',negotiation:'در حال مذاکره',closed:'مختومه',declined:'عدم تناسب'};
 export const markets={domestic:'بازار داخلی',international:'بازار بین‌المللی',both:'هر دو بازار',unsure:'نیازمند بررسی'};
 export const marketEn={domestic:'Domestic market',international:'International market',both:'Both markets',unsure:'Needs assessment'};
@@ -78,13 +79,24 @@ export async function updateInquiry(db,data,actor){
  ]);
  return results[1].meta.changes===1;
 }
-export async function publicUpdates(db){
+export async function publicUpdates(db,locale='fa'){
  if(!db)return [];
- try{const {results}=await db.prepare('SELECT id,published,published_at FROM site_updates WHERE published IS NOT NULL ORDER BY published_at DESC,id DESC LIMIT 6').all();return results.map(r=>({id:r.id,date:r.published_at,content:JSON.parse(r.published)}));}catch{return [];}
+ try{return (await readActivities(db,locale,{limit:6})).items;}catch{return [];}
 }
 export function validateUpdate(data){
- const result={};
- for(const lang of ['fa','en'])result[lang]={title:keyText(data,'title_'+lang,180,2),body:keyText(data,'body_'+lang,3500,5)};
+ const optional=(key,max)=>data[key]===undefined?'':keyText(data,key,max);
+ const kind=optional('kind',20)||'news',audience=optional('audience',10)||'both';
+ if(!Object.hasOwn(kinds,kind)||!['both','fa','en'].includes(audience))throw new TypeError('Invalid update category');
+ const event_date=optional('event_date',10),visible_from=optional('visible_from',16),image=optional('image',36);
+ if(event_date&&(!/^\d{4}-\d{2}-\d{2}$/.test(event_date)||!Number.isFinite(Date.parse(event_date))||new Date(event_date).toISOString().slice(0,10)!==event_date))throw new TypeError('Invalid event date');
+ if(visible_from&&(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(visible_from)||!Number.isFinite(Date.parse(visible_from+'Z'))||new Date(visible_from+'Z').toISOString().slice(0,16)!==visible_from))throw new TypeError('Invalid publication time');
+ let link=optional('link',1000);
+ if(link){let u;try{u=new URL(link);}catch{throw new TypeError('Invalid link');}if(u.protocol!=='https:'||u.username||u.password||!u.hostname.includes('.'))throw new TypeError('Invalid link');link=u.href;}
+ const result={kind,audience,event_date,visible_from,image,link};
+ for(const lang of ['fa','en']){
+  const required=audience==='both'||audience===lang;
+  result[lang]={title:keyText(data,'title_'+lang,180,required?2:0),body:keyText(data,'body_'+lang,3500,required?5:0),location:optional('location_'+lang,180)};
+ }
  return result;
 }
 export async function writeUpdate(db,data,actor,action){
@@ -92,7 +104,7 @@ export async function writeUpdate(db,data,actor,action){
  if(!recordId(id)||!/^(0|[1-9]\d*)$/.test(data.revision||'')||!Number.isSafeInteger(rev))throw new TypeError('Invalid update');
  let statements=[];
  if(action==='save'){
-  const draft=JSON.stringify(validateUpdate(data));
+  const value=validateUpdate(data);await checkMedia(db,value.image?[value.image]:[]);const draft=JSON.stringify(value);
   if(!data.id){statements.push(db.prepare('INSERT INTO site_updates(id,draft) VALUES(?,?)').bind(id,draft));}
   else statements.push(db.prepare('UPDATE site_updates SET draft=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=?').bind(draft,id,rev));
  }else if(action==='publish'){
