@@ -1,3 +1,4 @@
+import {addDealEvent,listDealEvents,dealEventTypes} from './deal-room.js';
 import {buyerAdmin,buyerAccess,buyerNote} from './buyer.js';
 import {portalAdmin,issuePortal,reviewPortal,adminPortalImage} from './portal.js';
 import {importsView,uploadImport,commitImport,discardImport,template} from './imports.js';
@@ -92,6 +93,13 @@ export async function admin(request,env){
  if(!user) return method==='GET'?redirect('/admin/login'):page('<h1>ورود لازم است</h1>',403);
  try{
    if(method==='POST'){
+     if(path==='/admin/deal-room/add'){
+       const data=await form(request,32000);
+       if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
+       const result=await addDealEvent(env.CMS_DB,data,user);
+       return result.saved?redirect('/admin/deal-room?id='+encodeURIComponent(data.opportunity_id)):page('<h1>فرصت یافت نشد</h1>',404,{},user);
+     }
+
      if(['/admin/buyers/access','/admin/buyers/feedback'].includes(path)){
        const data=await form(request,10000);if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
        if(path.endsWith('/access')){
@@ -162,6 +170,13 @@ export async function admin(request,env){
    }
    if(path.startsWith('/admin/media/file/')&&['GET','HEAD'].includes(method))return await serveMedia(env.CMS_DB,path.slice('/admin/media/file/'.length),true,method==='HEAD');
    if(method!=='GET')return page('<h1>روش نامعتبر</h1>',405,{Allow:'GET, POST'},user);
+   if(path==='/admin/deal-room'){
+     const id=url.searchParams.get('id')||'';
+     const events=await listDealEvents(env.CMS_DB,id);
+     const opportunity=await env.CMS_DB.prepare('SELECT title FROM crm_opportunities WHERE id=?').bind(id).first();
+     if(!opportunity)return page('<h1>فرصت یافت نشد</h1>',404,{},user);
+     return page('<h1>اتاق مذاکره · '+esc(opportunity.title)+'</h1><p><a href="/admin/opportunities?id='+esc(id)+'">بازگشت به فرصت</a></p><article><form method="post" action="/admin/deal-room/add"><input type="hidden" name="csrf" value="'+esc(user.csrf)+'"><input type="hidden" name="opportunity_id" value="'+esc(id)+'"><label>نوع فعالیت<select name="kind">'+Object.entries(dealEventTypes).map(([k,v])=>'<option value="'+esc(k)+'">'+esc(v)+'</option>').join('')+'</select></label><label>موضوع<input name="subject" required maxlength="180"></label><label>شرح<textarea name="body" maxlength="6000"></textarea></label><button>ثبت فعالیت</button></form></article><article><h2>سوابق مذاکره</h2>'+ (events.length?events.map(e=>'<section><h3>'+esc(e.subject)+'</h3><small>'+esc(dealEventTypes[e.kind])+' · '+esc(e.created_at)+'</small><p style="white-space:pre-wrap">'+esc(e.body)+'</p></section>').join(''):'<p>هنوز فعالیتی ثبت نشده است.</p>')+'</article>',200,{},user,'opportunities');
+   }
    if(path==='/admin/ui.js')return new Response(uiScript,{headers:{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
    const crmKind=path.split('/')[2];
    if(Object.hasOwn(crm,crmKind)&&path==='/admin/'+crmKind)return page(await crmView(env.CMS_DB,user,crmKind,url.searchParams),200,{},user,crmKind);
