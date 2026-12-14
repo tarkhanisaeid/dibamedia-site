@@ -1,0 +1,17 @@
+name: Offer lifecycle checks
+on:
+  push:
+    branches: [feature/offer-lifecycle]
+  pull_request:
+    branches: [main]
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --check src/admin.js
+      - run: node --check src/commercial-offers.js
+      - run: node --test tests/*.test.mjs

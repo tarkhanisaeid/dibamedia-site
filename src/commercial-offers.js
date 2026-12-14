@@ -19,3 +19,18 @@ export async function listOffers(db,id,actor){
  if(actor?.role!=='admin'||!recordId(id))throw new TypeError('Invalid access');
  return (await db.prepare('SELECT * FROM commercial_offers WHERE opportunity_id=? ORDER BY created_at DESC,id DESC LIMIT 100').bind(id).all()).results;
 }
+
+export const offerTransitions=Object.freeze({draft:['review','withdrawn'],review:['draft','approved','withdrawn'],approved:['draft','sent','withdrawn'],sent:['accepted','rejected','expired','withdrawn'],accepted:[],rejected:[],expired:[],withdrawn:[]});
+export async function transitionOffer(db,data,actor){
+ if(actor?.role!=='admin'||typeof actor.email!=='string')throw new TypeError('Admin required');
+ const {id,from_stage,to_stage}=data;
+ const revision=Number(data.revision);
+ const note=typeof data.note==='string'?data.note.trim():'';
+ if(!recordId(id)||!Object.hasOwn(offerTransitions,from_stage)||!offerTransitions[from_stage].includes(to_stage)||!/^\d+$/.test(String(data.revision))||!Number.isSafeInteger(revision)||revision<0||revision>=Number.MAX_SAFE_INTEGER||note.length>2000)throw new TypeError('Invalid transition');
+ // D1 batch is atomic. The event is inserted only for the expected current state.
+ const eventId=crypto.randomUUID();
+ const insert=db.prepare("INSERT INTO commercial_offer_events(id,offer_id,revision,from_stage,to_stage,actor,note) SELECT ?,id,revision+1,stage,?,?,? FROM commercial_offers WHERE id=? AND stage=? AND revision=? AND (? NOT IN ('approved','sent','accepted') OR valid_until IS NULL OR valid_until>=date('now'))").bind(eventId,to_stage,actor.email,note,id,from_stage,revision,to_stage);
+ const update=db.prepare("UPDATE commercial_offers SET stage=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND stage=? AND revision=? AND EXISTS(SELECT 1 FROM commercial_offer_events WHERE id=? AND offer_id=commercial_offers.id)").bind(to_stage,id,from_stage,revision,eventId);
+ const results=await db.batch([insert,update]);
+ return {saved:results[0].meta.changes===1&&results[1].meta.changes===1};
+}
