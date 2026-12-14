@@ -17,6 +17,8 @@
       "/admin/*",
       "/portal",
       "/portal/*",
+      "/buyer",
+      "/buyer/*",
       "/media/*",
       "/apply",
       "/visitors/*",

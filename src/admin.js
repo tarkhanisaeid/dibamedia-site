@@ -1,3 +1,4 @@
+import {buyerAdmin,buyerAccess,buyerNote} from './buyer.js';
 import {portalAdmin,issuePortal,reviewPortal,adminPortalImage} from './portal.js';
 import {importsView,uploadImport,commitImport,discardImport,template} from './imports.js';
 import {matchingView,confirmMatch} from './matching.js';
@@ -91,6 +92,15 @@ export async function admin(request,env){
  if(!user) return method==='GET'?redirect('/admin/login'):page('<h1>ورود لازم است</h1>',403);
  try{
    if(method==='POST'){
+     if(['/admin/buyers/access','/admin/buyers/feedback'].includes(path)){
+       const data=await form(request,10000);if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
+       if(path.endsWith('/access')){
+        const r=await buyerAccess(env.CMS_DB,data,user);
+        if(!r.saved)return page('<h1>دسترسی صادر نشد</h1><a href="/admin/buyers">بازگشت</a>',409,{},user,'buyers');
+        return data.action==='issue'?page('<article><h1>کلید اختصاصی خریدار</h1><p>کلید فقط اکنون نمایش داده می‌شود. آن را از مسیر امن به مشتری تحویل دهید.</p><input dir="ltr" readonly value="'+esc(r.key)+'"><p><a href="/admin/buyers">بازگشت</a></p></article>',200,{},user,'buyers'):redirect('/admin/buyers');
+       }
+       return await buyerNote(env.CMS_DB,data,user)?redirect('/admin/buyers'):page('<h1>تداخل نسخه</h1><a href="/admin/buyers">بازگشت</a>',409,{},user,'buyers');
+     }
      if(['/admin/portal/access','/admin/portal/review'].includes(path)){
        const data=await form(request,10000);if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
        if(path.endsWith('/access')){
@@ -156,6 +166,7 @@ export async function admin(request,env){
    const crmKind=path.split('/')[2];
    if(Object.hasOwn(crm,crmKind)&&path==='/admin/'+crmKind)return page(await crmView(env.CMS_DB,user,crmKind,url.searchParams),200,{},user,crmKind);
    if(path.startsWith('/admin/portal/image/'))return adminPortalImage(env.CMS_DB,path.split('/').at(-1));
+   if(path==='/admin/buyers')return page(await buyerAdmin(env.CMS_DB,user,url.searchParams),200,{},user,'buyers');
    if(path==='/admin/portal')return page(await portalAdmin(env.CMS_DB,user,url.searchParams),200,{},user,'portal');
    if(path==='/admin/imports/template')return template(url.searchParams.get('kind'));
    if(path==='/admin/imports')return page(await importsView(env.CMS_DB,user,url.searchParams),200,{},user,'imports');
