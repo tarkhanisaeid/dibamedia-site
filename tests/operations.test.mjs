@@ -138,5 +138,5 @@ test('twenty dedicated visitor pages, localized links, canonical URLs, and resea
  assert.equal((await get('/visitors/unknown/')).status,404);
  assert.equal((await get('/en/visitors/owner')).status,301);
  assert.equal(sql.prepare('SELECT COUNT(*) n FROM inquiries').get().n,0);
- const sitemap=await (await get('/sitemap.xml')).text();assert.equal((sitemap.match(/<loc>/g)||[]).length,22);
+ const sitemap=await (await get('/sitemap.xml')).text();assert.equal((sitemap.match(/<loc>/g)||[]).length,24);assert.ok(sitemap.includes("/en/catalog/"));assert.ok(sitemap.includes("/catalog/"));
 });

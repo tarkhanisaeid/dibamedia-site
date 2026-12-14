@@ -88,3 +88,9 @@ Apply `migrations/0004_crm.sql` to the existing CMS_DB before deploying the Work
 - Search by title and filter list by stage. The relationship selector shows up to 500 recent/alphabetically ordered records plus the current selection. Dashboard uses real record counts, and money is not summed across currencies. Due-date day boundaries use America/Santiago.
 - Public `/track?lang=fa` and `/track?lang=en`: POST reference and matching application email, show only the intake stage and last update date. No email or reference in a URL. Daily limits use keyed, rotating IP digests. No outbound email or electronic signing is included.
 - Run `node --test tests/*.test.mjs` against the local in-memory D1 adapter.
+
+### بانک IP و محصولات
+پس از وجود جدول‌های CRM، فایل `migrations/009_ip_catalog.sql` را روی D1 اجرا کنید.
+`/admin/catalog` برای ثبت و ویرایش، `/catalog/` و `/en/catalog/` برای کاتالوگ عمومی هستند.
+فقط رکوردهای منتشرشده و پوسترهای مرتبط قابل مشاهده‌اند؛ یادداشت داخلی، پرونده محدود و شناسه‌های CRM عمومی نیستند.
+انتشار نیاز به عنوان و معرفی هر دو زبان دارد. ذخیره رکورد منتشرشده، محتوای عمومی آن را به‌روزرسانی می‌کند. برای خروج از نمایش عمومی وضعیت را به بایگانی یا پیش‌نویس تغییر دهید.
