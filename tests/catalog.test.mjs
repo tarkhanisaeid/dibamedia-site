@@ -13,7 +13,7 @@ test('catalog admin authorization, publication, filters, poster visibility, stal
  const poster=crypto.randomUUID();
  sql.prepare("INSERT INTO media(id,object_key,mime,bytes,alt_fa,alt_en) VALUES (?,?,'image/png',4,'','')").run(poster,'d1/'+poster);
  sql.prepare("INSERT INTO media_files(id,filename,data) VALUES (?,'poster.png',?)").run(poster,new Uint8Array([1,2,3,4]));
- const draft={csrf,id:'',revision:'0',slug:'test-work',title_fa:'اثر آزمایشی',title_en:'Test work',description_fa:'معرفی آزمون',description_en:'Test <script>public</script>',category:'animation',genre:'Adventure',audience:'family',readiness:'complete',rights_fa:'حقوق پخش',rights_en:'Distribution',markets:'both',cooperation:'licensing',poster_media_id:poster,partner_id:'',project_id:'',status:'draft',internal_notes:'SECRET_NOTES',restricted_dossier:'SECRET_DOSSIER'};
+ const draft={owner_fa:'',owner_en:'',format_fa:'',format_en:'',languages_fa:'',languages_en:'',trailer_url:'',deck_url:'',gallery_1:'',gallery_2:'',gallery_3:'',gallery_4:'',parent_ip_id:'',csrf,id:'',revision:'0',slug:'test-work',title_fa:'اثر آزمایشی',title_en:'Test work',description_fa:'معرفی آزمون',description_en:'Test <script>public</script>',category:'animation',genre:'Adventure',audience:'family',readiness:'complete',rights_fa:'حقوق پخش',rights_en:'Distribution',markets:'both',cooperation:'licensing',poster_media_id:poster,partner_id:'',project_id:'',status:'draft',internal_notes:'SECRET_NOTES',restricted_dossier:'SECRET_DOSSIER'};
  assert.equal((await get('/admin/catalog')).status,303);
  assert.equal((await post('/admin/catalog/save',draft)).status,403);
  assert.equal((await post('/admin/catalog/save',{...draft,csrf:'bad'},cookie)).status,403);
@@ -39,4 +39,35 @@ test('catalog admin authorization, publication, filters, poster visibility, stal
  assert.equal((await get('/catalog/test-work/')).status,404);
  assert.equal((await get('/media/'+poster)).status,404);
  assert.equal(sql.prepare('SELECT COUNT(*) n FROM ip_catalog').get().n,1);
+});
+
+test('commercial dossier, gallery access, HTTPS links, and published related IP',async()=>{
+ const {db,sql}=setup(),env={CMS_DB:db,CMS_ADMIN_KEY:key,ASSETS:{fetch:async()=>new Response('static')}};
+ const get=(p,cookie='')=>worker.fetch(new Request(origin+p,{headers:{Cookie:cookie}}),env);
+ const post=(p,data,cookie='')=>worker.fetch(new Request(origin+p,{method:'POST',headers:{Origin:origin,Cookie:cookie},body:new URLSearchParams(data)}),env);
+ const cookie=(await post('/admin/login',{key})).headers.get('Set-Cookie').split(';')[0];
+ const {csrf}=await identity(new Request(origin+'/admin',{headers:{Cookie:cookie}}),env);
+ const gallery=crypto.randomUUID();
+ sql.prepare("INSERT INTO media(id,object_key,mime,bytes,alt_fa,alt_en) VALUES (?,?,'image/png',4,'','')").run(gallery,'d1/'+gallery);
+ sql.prepare("INSERT INTO media_files(id,filename,data) VALUES (?,'gallery.png',?)").run(gallery,new Uint8Array([1,2,3,4]));
+ const base={csrf,id:'',revision:'0',slug:'root-ip',title_fa:'اثر اصلی',title_en:'Root work',description_fa:'معرفی',description_en:'Description',category:'character',genre:'',audience:'family',readiness:'complete',rights_fa:'',rights_en:'',markets:'both',cooperation:'licensing',poster_media_id:'',partner_id:'',project_id:'',status:'draft',internal_notes:'PRIVATE-NOTES',restricted_dossier:'PRIVATE-DOSSIER',owner_fa:'صاحب حقوق',owner_en:'Rights Holder Ltd',format_fa:'۱۰ قسمت',format_en:'10 episodes',languages_fa:'فارسی',languages_en:'Persian',trailer_url:'https://example.test/trailer',deck_url:'https://example.test/deck.pdf',gallery_1:gallery,gallery_2:'',gallery_3:'',gallery_4:'',parent_ip_id:''};
+ assert.equal((await post('/admin/catalog/save',{...base,trailer_url:'javascript:alert(1)'},cookie)).status,400);
+ assert.equal((await post('/admin/catalog/save',{...base,deck_url:'https://secret:password@example.test/path'},cookie)).status,400);
+ const create=async data=>{const r=await post('/admin/catalog/save',data,cookie);assert.equal(r.status,303,await r.clone().text());return new URL(r.headers.get('Location'),origin).searchParams.get('id');};
+ const root=await create(base);
+ assert.equal((await get('/media/'+gallery)).status,404);
+ const adminHtml=await (await get('/admin/catalog?id='+root,cookie)).text();assert.match(adminHtml,/name="gallery_1"/);assert.match(adminHtml,/name="trailer_url"/);assert.match(adminHtml,/PRIVATE-DOSSIER/);
+ const published={...base,id:root,status:'published'};
+ assert.equal((await post('/admin/catalog/save',published,cookie)).status,303);
+ assert.equal((await get('/media/'+gallery)).status,200);
+ const child=await create({...base,slug:'related-product',title_fa:'محصول مرتبط',title_en:'Related product',category:'merchandise',parent_ip_id:root,gallery_1:'',status:'published'});
+ await create({...base,slug:'unpublished-product',title_en:'DRAFT-PRODUCT',parent_ip_id:root,gallery_1:''});
+ const html=await (await get('/en/catalog/root-ip/')).text();
+ assert.match(html,/Rights Holder Ltd/);assert.match(html,/10 episodes/);assert.match(html,/https:\/\/example\.test\/trailer/);assert.match(html,/deck\.pdf/);
+ assert.match(html,/Gallery/);assert.match(html,/Related product/);assert.doesNotMatch(html,/PRIVATE-|DRAFT-PRODUCT/);
+ assert.match(await (await get('/en/catalog/related-product/')).text(),/Root work/);
+ assert.equal((await post('/admin/catalog/save',{...published,revision:'1',parent_ip_id:child},cookie)).status,400);
+ assert.equal((await post('/admin/catalog/save',{...published,revision:'1',status:'archived'},cookie)).status,303);
+ assert.equal((await get('/media/'+gallery)).status,404);
+ assert.doesNotMatch(await (await get('/en/catalog/related-product/')).text(),/Root work/);
 });
