@@ -111,3 +111,10 @@ Apply `migrations/011_member_profiles.sql` to the existing D1 database before de
 * Explicitly confirm consent to publish the profile and the association with public catalog works; publish the saved draft. Saving active profile copy does not replace the public snapshot.
 * Suspend, return to candidate, or unpublish to remove the public profile and profile-only media. Re-activation requires explicit publication again. Public listings use /members/ and /en/members/.
 * Published catalog works connected to a published active member appear on its profile; review the partner relation before publishing or changing an IP record.
+
+### Commercial matching
+Apply `migrations/012_commercial_matches.sql` before deploying the Worker. The table stores confirmed internal matching decisions and their original scoring snapshot. No data is seeded.
+* Open /admin/matching or the matching link on an inquiry. Only open inquiries are eligible for new conversions. Create an open CRM project from the inquiry first.
+* The deterministic rubric assigns 45 points to a compatible category, up to 25 to market coverage, 20 to matching declared cooperation/partner type, and 10 to completed IP or declared member capacity. Missing evidence earns zero; explicitly incompatible markets and unpublished IP or suspended/inactive profiles are excluded. This is a review aid, not a conversion probability, availability guarantee or rights verification.
+* Confirm the commercial direction and eligibility before creating an identified opportunity. This is an internal CRM action; there is no automatic message, contract, or public disclosure. Duplicate confirmations and stale revisions are rejected. The opportunity preserves original match provenance.
+* Results are capped at 500 candidates per type and the first 30 ranked suggestions are displayed; the UI discloses truncation. The current version uses structured data, not semantic AI or free-text interpretation.
