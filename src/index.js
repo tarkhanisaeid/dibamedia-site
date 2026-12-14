@@ -1,3 +1,4 @@
+import {portal} from './portal.js';
 import {memberPage} from './members.js';
 import {activityPage} from './activity.js';
 import {catalogPage} from './catalog.js';
@@ -12,7 +13,7 @@ export default {
  async fetch(request,env){
   const path=new URL(request.url).pathname;
   if(request.method==='GET'&&['/index.html','/fa','/fa/','/en/index.html','/en'].includes(path)){const target=new URL(request.url);target.pathname=path.startsWith('/en')?'/en/':'/';return Response.redirect(target,301);}
-  if(path==='/robots.txt'&&request.method==='GET')return new Response('User-agent: *\nDisallow: /admin\nDisallow: /apply\nDisallow: /track\nSitemap: https://dibamedia-site.tarkhani-saeid.workers.dev/sitemap.xml\n',{headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=3600'}});
+  if(path==='/robots.txt'&&request.method==='GET')return new Response('User-agent: *\nDisallow: /admin\nDisallow: /portal\nDisallow: /apply\nDisallow: /track\nSitemap: https://dibamedia-site.tarkhani-saeid.workers.dev/sitemap.xml\n',{headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=3600'}});
   if(path==='/sitemap.xml'&&request.method==='GET')return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://dibamedia-site.tarkhani-saeid.workers.dev/</loc></url><url><loc>https://dibamedia-site.tarkhani-saeid.workers.dev/en/</loc></url><url><loc>https://dibamedia-site.tarkhani-saeid.workers.dev/catalog/</loc></url><url><loc>https://dibamedia-site.tarkhani-saeid.workers.dev/en/catalog/</loc></url><url><loc>https://dibamedia-site.tarkhani-saeid.workers.dev/members/</loc></url><url><loc>https://dibamedia-site.tarkhani-saeid.workers.dev/en/members/</loc></url><url><loc>https://dibamedia-site.tarkhani-saeid.workers.dev/activity/</loc></url><url><loc>https://dibamedia-site.tarkhani-saeid.workers.dev/en/activity/</loc></url>'+visitorRoutes.flatMap(r=>['fa','en'].map(l=>'<url><loc>https://dibamedia-site.tarkhani-saeid.workers.dev'+visitorPath(l,r[0])+'</loc></url>')).join('')+'</urlset>',{headers:{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'public, max-age=3600'}});
   const visitorMatch=path.match(/^\/(en\/)?visitors\/([a-z]+)\/?$/);
   if(visitorMatch){
@@ -50,6 +51,7 @@ export default {
    if(!['GET','HEAD'].includes(request.method))return new Response('Method not allowed',{status:405});
    try{return await serveMedia(env.CMS_DB,path.slice(7),false,request.method==='HEAD');}catch{return new Response('Temporarily unavailable',{status:503,headers:{'Cache-Control':'no-store'}});}
   }
+  if(path==='/portal'||path.startsWith('/portal/'))return portal(request,env);
   if(path==='/admin'||path.startsWith('/admin/')) return admin(request,env);
   const dynamic=request.method==='GET' && (path==='/'||path==='/en/');
   if(dynamic&&env.CMS_DB){

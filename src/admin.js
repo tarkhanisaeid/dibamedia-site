@@ -1,3 +1,4 @@
+import {portalAdmin,issuePortal,reviewPortal,adminPortalImage} from './portal.js';
 import {importsView,uploadImport,commitImport,discardImport,template} from './imports.js';
 import {matchingView,confirmMatch} from './matching.js';
 import {memberAdmin,writeMember} from './members.js';
@@ -90,6 +91,15 @@ export async function admin(request,env){
  if(!user) return method==='GET'?redirect('/admin/login'):page('<h1>ورود لازم است</h1>',403);
  try{
    if(method==='POST'){
+     if(['/admin/portal/access','/admin/portal/review'].includes(path)){
+       const data=await form(request,10000);if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
+       if(path.endsWith('/access')){
+        const r=await issuePortal(env.CMS_DB,data.id,user,data.action,data.confirm);
+        if(!r.saved)return page('<h1>دسترسی صادر نشد</h1><a href="/admin/portal">بازگشت</a>',409,{},user,'portal');
+        return data.action==='issue'?page('<article><h1>کلید اختصاصی شرکت</h1><p>این کلید فقط اکنون نمایش داده می‌شود. از مسیر امن به نماینده شرکت تحویل دهید.</p><input dir="ltr" readonly value="'+esc(r.key)+'"><p><a href="/admin/portal">بازگشت</a></p></article>',200,{},user,'portal'):redirect('/admin/portal');
+       }
+       return await reviewPortal(env.CMS_DB,data,user)?redirect('/admin/portal?id='+data.id):page('<h1>شرایط تغییر کرده یا ظرفیت تصویر تکمیل شده است</h1><a href="/admin/portal">بازگشت</a>',409,{},user,'portal');
+     }
      if(path==='/admin/imports/preview'){
        let result;try{result=await uploadImport(request,env,user,validCsrf);}catch(error){if(error instanceof TypeError)return page(await importsView(env.CMS_DB,user,url.searchParams,[{n:'—',message:error.message}]),400,{},user,'imports');throw error;}
        if(result.forbidden)return page('<h1>درخواست نامعتبر</h1>',403,{},user);
@@ -145,6 +155,8 @@ export async function admin(request,env){
    if(path==='/admin/ui.js')return new Response(uiScript,{headers:{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
    const crmKind=path.split('/')[2];
    if(Object.hasOwn(crm,crmKind)&&path==='/admin/'+crmKind)return page(await crmView(env.CMS_DB,user,crmKind,url.searchParams),200,{},user,crmKind);
+   if(path.startsWith('/admin/portal/image/'))return adminPortalImage(env.CMS_DB,path.split('/').at(-1));
+   if(path==='/admin/portal')return page(await portalAdmin(env.CMS_DB,user,url.searchParams),200,{},user,'portal');
    if(path==='/admin/imports/template')return template(url.searchParams.get('kind'));
    if(path==='/admin/imports')return page(await importsView(env.CMS_DB,user,url.searchParams),200,{},user,'imports');
    if(path==='/admin/matching')return page(await matchingView(env.CMS_DB,user,url.searchParams),200,{},user,'matching');
