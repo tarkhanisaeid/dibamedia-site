@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {validateOffer,createOffer,listOffers} from '../src/commercial-offers.js';
+const data={opportunity_id:'12345678-1234-4234-8234-123456789abc',title:'License',offer_type:'license',currency:'USD',amount_minor:'10000',exclusivity:'nonexclusive',royalty_bps:'500'};
+test('valid offer',()=>{const v=validateOffer(data);assert.equal(v.amount_minor,10000);assert.equal(v.royalty_bps,500)});
+test('rejects invalid amount',()=>assert.throws(()=>validateOffer({...data,amount_minor:'-1'}),TypeError));
+test('rejects invalid royalty',()=>assert.throws(()=>validateOffer({...data,royalty_bps:'10001'}),TypeError));
+test('rejects impossible date',()=>assert.throws(()=>validateOffer({...data,valid_until:'2027-02-30'}),TypeError));
+test('rejects unauthorized writes',async()=>assert.rejects(createOffer(null,data,{role:'buyer'}),TypeError));
+test('rejects unauthorized reads',async()=>assert.rejects(listOffers(null,data.opportunity_id,{role:'buyer'}),TypeError));

@@ -1,3 +1,4 @@
+import {createOffer,listOffers,offerTypes,exclusivityTypes} from './commercial-offers.js';
 import {addDealEvent,listDealEvents,dealEventTypes} from './deal-room.js';
 import {buyerAdmin,buyerAccess,buyerNote} from './buyer.js';
 import {portalAdmin,issuePortal,reviewPortal,adminPortalImage} from './portal.js';
@@ -93,6 +94,13 @@ export async function admin(request,env){
  if(!user) return method==='GET'?redirect('/admin/login'):page('<h1>ورود لازم است</h1>',403);
  try{
    if(method==='POST'){
+     if(path==='/admin/offers/add'){
+       const data=await form(request,64000);
+       if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
+       const result=await createOffer(env.CMS_DB,data,user);
+       return result.saved?redirect('/admin/offers?id='+encodeURIComponent(data.opportunity_id)):page('<h1>فرصت یافت نشد</h1>',404,{},user);
+     }
+
      if(path==='/admin/deal-room/add'){
        const data=await form(request,32000);
        if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
@@ -170,12 +178,21 @@ export async function admin(request,env){
    }
    if(path.startsWith('/admin/media/file/')&&['GET','HEAD'].includes(method))return await serveMedia(env.CMS_DB,path.slice('/admin/media/file/'.length),true,method==='HEAD');
    if(method!=='GET')return page('<h1>روش نامعتبر</h1>',405,{Allow:'GET, POST'},user);
+   if(path==='/admin/offers'){
+     const id=url.searchParams.get('id')||'';
+     const offers=await listOffers(env.CMS_DB,id,user);
+     const opportunity=await env.CMS_DB.prepare('SELECT title FROM crm_opportunities WHERE id=?').bind(id).first();
+     if(!opportunity)return page('<h1>فرصت یافت نشد</h1>',404,{},user);
+     const field=(label,name,attrs='')=>'<label>'+label+'<input name="'+name+'" '+attrs+'></label>';
+     const select=(label,name,values)=>'<label>'+label+'<select name="'+name+'">'+values.map(v=>'<option>'+esc(v)+'</option>').join('')+'</select></label>';
+     return page('<h1>پیشنهادهای تجاری · '+esc(opportunity.title)+'</h1><a href="/admin/deal-room?id='+esc(id)+'">اتاق مذاکره</a><article><h2>پیش‌نویس جدید</h2><form method="post" action="/admin/offers/add"><input type="hidden" name="csrf" value="'+esc(user.csrf)+'"><input type="hidden" name="opportunity_id" value="'+esc(id)+'">'+field('عنوان','title','required maxlength="180"')+select('نوع معامله','offer_type',offerTypes)+field('کد ارز (ISO)','currency','required pattern="[A-Z]{3}" maxlength="3"')+field('مبلغ در کوچک‌ترین واحد ارز','amount_minor','required type="number" min="0" step="1"')+field('قلمرو','territory','maxlength="500"')+field('حقوق قابل واگذاری','rights_scope','maxlength="4000"')+select('انحصار','exclusivity',exclusivityTypes)+field('مدت (ماه)','term_months','type="number" min="1" max="1200"')+field('حق امتیاز (۱۰۰ واحد = ۱ درصد)','royalty_bps','type="number" min="0" max="10000"')+field('شرایط پرداخت','payment_terms','maxlength="4000"')+field('اعتبار تا','valid_until','type="date"')+'<button>ذخیره پیش‌نویس</button></form></article><article><h2>پیشنهادهای ثبت‌شده</h2>'+offers.map(o=>'<section><h3>'+esc(o.title)+'</h3><p>'+esc(o.currency)+' · '+esc(String(o.amount_minor))+' (واحد خرد) · '+esc(o.stage)+'</p><p>'+esc(o.territory)+' · '+esc(o.rights_scope)+'</p></section>').join('')+'</article>',200,{},user,'opportunities');
+   }
    if(path==='/admin/deal-room'){
      const id=url.searchParams.get('id')||'';
      const events=await listDealEvents(env.CMS_DB,id);
      const opportunity=await env.CMS_DB.prepare('SELECT title FROM crm_opportunities WHERE id=?').bind(id).first();
      if(!opportunity)return page('<h1>فرصت یافت نشد</h1>',404,{},user);
-     return page('<h1>اتاق مذاکره · '+esc(opportunity.title)+'</h1><p><a href="/admin/opportunities?id='+esc(id)+'">بازگشت به فرصت</a></p><article><form method="post" action="/admin/deal-room/add"><input type="hidden" name="csrf" value="'+esc(user.csrf)+'"><input type="hidden" name="opportunity_id" value="'+esc(id)+'"><label>نوع فعالیت<select name="kind">'+Object.entries(dealEventTypes).map(([k,v])=>'<option value="'+esc(k)+'">'+esc(v)+'</option>').join('')+'</select></label><label>موضوع<input name="subject" required maxlength="180"></label><label>شرح<textarea name="body" maxlength="6000"></textarea></label><button>ثبت فعالیت</button></form></article><article><h2>سوابق مذاکره</h2>'+ (events.length?events.map(e=>'<section><h3>'+esc(e.subject)+'</h3><small>'+esc(dealEventTypes[e.kind])+' · '+esc(e.created_at)+'</small><p style="white-space:pre-wrap">'+esc(e.body)+'</p></section>').join(''):'<p>هنوز فعالیتی ثبت نشده است.</p>')+'</article>',200,{},user,'opportunities');
+     return page('<h1>اتاق مذاکره · '+esc(opportunity.title)+'</h1><p><a href="/admin/opportunities?id='+esc(id)+'">بازگشت به فرصت</a> · <a href="/admin/offers?id='+esc(id)+'">پیشنهادهای تجاری</a></p><article><form method="post" action="/admin/deal-room/add"><input type="hidden" name="csrf" value="'+esc(user.csrf)+'"><input type="hidden" name="opportunity_id" value="'+esc(id)+'"><label>نوع فعالیت<select name="kind">'+Object.entries(dealEventTypes).map(([k,v])=>'<option value="'+esc(k)+'">'+esc(v)+'</option>').join('')+'</select></label><label>موضوع<input name="subject" required maxlength="180"></label><label>شرح<textarea name="body" maxlength="6000"></textarea></label><button>ثبت فعالیت</button></form></article><article><h2>سوابق مذاکره</h2>'+ (events.length?events.map(e=>'<section><h3>'+esc(e.subject)+'</h3><small>'+esc(dealEventTypes[e.kind])+' · '+esc(e.created_at)+'</small><p style="white-space:pre-wrap">'+esc(e.body)+'</p></section>').join(''):'<p>هنوز فعالیتی ثبت نشده است.</p>')+'</article>',200,{},user,'opportunities');
    }
    if(path==='/admin/ui.js')return new Response(uiScript,{headers:{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
    const crmKind=path.split('/')[2];
