@@ -1,3 +1,4 @@
+import {memberAdmin,writeMember} from './members.js';
 import {catalogAdmin,saveCatalog} from './catalog.js';
 import {visitorRoutes} from './visitor-copy.js';
 import { editorView } from './editor-view.js';
@@ -87,6 +88,11 @@ export async function admin(request,env){
  if(!user) return method==='GET'?redirect('/admin/login'):page('<h1>ورود لازم است</h1>',403);
  try{
    if(method==='POST'){
+     if(['/admin/members/save','/admin/members/publish','/admin/members/unpublish'].includes(path)){
+       const data=await form(request,100000);if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
+       const result=await writeMember(env.CMS_DB,data,user,path.split('/').at(-1));
+       return result.saved?redirect('/admin/members?id='+result.id+'&done=1'):page('<h1>تداخل نسخه یا شناسه</h1><a href="/admin/members">بازخوانی</a>',409,{},user,'members');
+     }
      if(path==='/admin/catalog/save'){const data=await form(request,150000);if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);const result=await saveCatalog(env.CMS_DB,data,user);return result.saved?redirect('/admin/catalog?id='+result.id+'&done=1'):page('<h1>شناسه تکراری یا تداخل نسخه</h1><a href="/admin/catalog">بازخوانی کاتالوگ</a>',409,{},user,'catalog');}
      const crmKind=path.split('/')[2];
      if(Object.hasOwn(crm,crmKind)&&path==='/admin/'+crmKind+'/save'){
@@ -122,6 +128,7 @@ export async function admin(request,env){
    if(path==='/admin/ui.js')return new Response(uiScript,{headers:{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
    const crmKind=path.split('/')[2];
    if(Object.hasOwn(crm,crmKind)&&path==='/admin/'+crmKind)return page(await crmView(env.CMS_DB,user,crmKind,url.searchParams),200,{},user,crmKind);
+   if(path==='/admin/members')return page(await memberAdmin(env.CMS_DB,user,url.searchParams),200,{},user,'members');
    if(path==='/admin/catalog')return page(await catalogAdmin(env.CMS_DB,user,url.searchParams),200,{},user,'catalog');
    if(path==='/admin/inquiries')return page((url.searchParams.get('done')==='1'?'<p class="notice">پرونده به‌روزرسانی شد.</p>':'')+await inquiryView(env.CMS_DB,user,{id:url.searchParams.get('id'),status:url.searchParams.get('status')||'all',visitor:url.searchParams.get('visitor')||'all',page:url.searchParams.has('page')?revisionNumber(url.searchParams.get('page')):1}),200,{},user,'inquiries');
    if(path==='/admin/updates')return page((url.searchParams.get('done')==='1'?'<p class="notice">اطلاعیه به‌روزرسانی شد.</p>':'')+await updatesView(env.CMS_DB,user,url.searchParams.get('id')),200,{},user,'updates');

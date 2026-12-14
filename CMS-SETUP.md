@@ -103,3 +103,11 @@ Apply `migrations/0004_crm.sql` to the existing CMS_DB before deploying the Work
 ### مرکز اخبار، رویدادها و فرصت‌ها
 در `/admin/updates` دسته‌بندی، زبان انتشار (فارسی، انگلیسی یا هر دو)، تصویر شاخص، تاریخ رویداد/مهلت، مکان به تفکیک زبان و پیوند رسمی HTTPS را تعیین کنید. زمان نمایش عمومی به UTC است؛ در صورت خالی بودن، تأیید انتشار بلافاصله محتوا را عمومی می‌کند. زمان‌بندی فقط پس از تأیید انتشار فعال می‌شود. نسخه پیش‌نویس جدا از نسخه تأییدشده است. تصویر اختصاصی نیز قبل از موعد یا تأیید عمومی نیست مگر اینکه از قبل در محتوای عمومی دیگری استفاده شده باشد.
 صفحات عمومی `/activity/` و `/en/activity/` هستند. اخبار قدیمی بدون تغییر به عنوان خبر دوزبانه در دسترس باقی می‌مانند. این نسخه به مهاجرت دیتابیس نیاز ندارد.
+
+### Member company directory
+Apply `migrations/011_member_profiles.sql` to the existing D1 database before deploying the Worker. The migration adds only the member profile table and index; it does not populate companies or modify CRM records.
+* Create a real partner under /admin/partners, then open /admin/members and select that partner.
+* Save a public, bilingual profile independently of CRM contact details and notes. The slug remains fixed. Set membership to active only after verification.
+* Explicitly confirm consent to publish the profile and the association with public catalog works; publish the saved draft. Saving active profile copy does not replace the public snapshot.
+* Suspend, return to candidate, or unpublish to remove the public profile and profile-only media. Re-activation requires explicit publication again. Public listings use /members/ and /en/members/.
+* Published catalog works connected to a published active member appear on its profile; review the partner relation before publishing or changing an IP record.
