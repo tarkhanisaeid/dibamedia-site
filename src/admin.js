@@ -1,3 +1,4 @@
+import {createGrant,activateGrant,rightTypes} from './ip-rights.js';
 import {createOffer,listOffers,offerTypes,exclusivityTypes,transitionOffer,offerTransitions} from './commercial-offers.js';
 import {addDealEvent,listDealEvents,dealEventTypes} from './deal-room.js';
 import {buyerAdmin,buyerAccess,buyerNote} from './buyer.js';
@@ -94,6 +95,12 @@ export async function admin(request,env){
  if(!user) return method==='GET'?redirect('/admin/login'):page('<h1>ورود لازم است</h1>',403);
  try{
    if(method==='POST'){
+     if(path==='/admin/ip-rights/add'||path==='/admin/ip-rights/activate'){
+       const data=await form(request,32000);
+       if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
+       const result=path.endsWith('/add')?await createGrant(env.CMS_DB,data,user):await activateGrant(env.CMS_DB,data.id,revisionNumber(data.revision),user);
+       return result.saved?redirect('/admin/ip-rights'):page('<h1>تداخل حقوق، تغییر نسخه یا شناسه نامعتبر</h1><a href="/admin/ip-rights">بازگشت</a>',409,{},user,'catalog');
+     }
      if(path==='/admin/offers/transition'){
        const data=await form(request,16000);
        if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
@@ -216,7 +223,16 @@ export async function admin(request,env){
    if(path==='/admin/imports')return page(await importsView(env.CMS_DB,user,url.searchParams),200,{},user,'imports');
    if(path==='/admin/matching')return page(await matchingView(env.CMS_DB,user,url.searchParams),200,{},user,'matching');
    if(path==='/admin/members')return page(await memberAdmin(env.CMS_DB,user,url.searchParams),200,{},user,'members');
-   if(path==='/admin/catalog')return page(await catalogAdmin(env.CMS_DB,user,url.searchParams),200,{},user,'catalog');
+   if(path==='/admin/ip-rights'){
+     if(user.role!=='admin')return page('<h1>دسترسی غیرمجاز</h1>',403,{},user);
+     const items=(await env.CMS_DB.prepare("SELECT id,title_fa,title_en FROM ip_catalog ORDER BY title_fa LIMIT 500").all()).results;
+     const grants=(await env.CMS_DB.prepare("SELECT g.*,c.title_fa,c.title_en FROM ip_rights_grants g JOIN ip_catalog c ON c.id=g.ip_id ORDER BY g.created_at DESC LIMIT 200").all()).results;
+     const labels={broadcast:'پخش',digital:'دیجیتال',adaptation:'اقتباس',publishing:'نشر',merchandise:'محصولات جانبی',advertising:'تبلیغات',localization:'بومی‌سازی',events:'رویدادها',other:'سایر'};
+     const hidden=(k,v)=>'<input type="hidden" name="'+esc(k)+'" value="'+esc(String(v))+'">';
+     const field=(label,name,attrs)=>'<label>'+label+'<input name="'+name+'" '+attrs+'></label>';
+     return page('<h1>مدیریت حقوق آثار</h1><p><a href="/admin/catalog">کاتالوگ آثار</a></p><article><h2>ثبت پیش‌نویس واگذاری</h2><form method="post" action="/admin/ip-rights/add">'+hidden('csrf',user.csrf)+'<label>اثر<select name="ip_id" required>'+items.map(i=>'<option value="'+esc(i.id)+'">'+esc(i.title_fa||i.title_en)+'</option>').join('')+'</select></label><label>نوع حقوق<select name="right_type">'+rightTypes.map(t=>'<option value="'+esc(t)+'">'+esc(labels[t])+'</option>').join('')+'</select></label>'+field('کد کشور یا WORLD','territory','required pattern="[A-Z]{2}|WORLD" maxlength="5"')+'<label>انحصار<select name="exclusivity"><option value="nonexclusive">غیرانحصاری</option><option value="exclusive">انحصاری</option></select></label>'+field('دریافت‌کننده مجوز','licensee','required maxlength="200"')+field('شروع','starts_on','required type="date"')+field('پایان','ends_on','required type="date"')+'<label>یادداشت<textarea name="notes" maxlength="4000"></textarea></label><button>ثبت پیش‌نویس</button></form></article><article><h2>واگذاری‌ها</h2>'+grants.map(g=>'<section><h3>'+esc(g.title_fa||g.title_en)+' · '+esc(labels[g.right_type])+'</h3><p>'+esc(g.territory)+' · '+esc(g.exclusivity==='exclusive'?'انحصاری':'غیرانحصاری')+' · '+esc(g.licensee)+' · '+esc(g.starts_on)+' تا '+esc(g.ends_on)+' · '+esc(({draft:'پیش‌نویس',active:'فعال',ended:'پایان‌یافته',cancelled:'لغوشده'})[g.status])+'</p>'+(g.status==='draft'?'<form method="post" action="/admin/ip-rights/activate">'+hidden('csrf',user.csrf)+hidden('id',g.id)+hidden('revision',g.revision)+'<button>فعال‌سازی با کنترل تداخل</button></form>':'')+'</section>').join('')+'</article>',200,{},user,'catalog');
+   }
+   if(path==='/admin/catalog')return page('<p><a href="/admin/ip-rights">مدیریت حقوق آثار</a></p>'+await catalogAdmin(env.CMS_DB,user,url.searchParams),200,{},user,'catalog');
    if(path==='/admin/inquiries')return page((url.searchParams.get('done')==='1'?'<p class="notice">پرونده به‌روزرسانی شد.</p>':'')+await inquiryView(env.CMS_DB,user,{id:url.searchParams.get('id'),status:url.searchParams.get('status')||'all',visitor:url.searchParams.get('visitor')||'all',page:url.searchParams.has('page')?revisionNumber(url.searchParams.get('page')):1}),200,{},user,'inquiries');
    if(path==='/admin/updates')return page((url.searchParams.get('done')==='1'?'<p class="notice">اطلاعیه به‌روزرسانی شد.</p>':'')+await updatesView(env.CMS_DB,user,url.searchParams.get('id')),200,{},user,'updates');
    if(path==='/admin/media')return page(await mediaView(env.CMS_DB,user,{locale:url.searchParams.get('lang'),section:url.searchParams.get('section'),uploaded:url.searchParams.get('uploaded')==='1'}),200,{},user,'media');
