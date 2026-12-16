@@ -1,7 +1,7 @@
 name: Public UX browser preview
 on:
   push:
-    branches: [feature/public-ux]
+    branches: [feature/public-ux, feature/ux-polish]
 permissions:
   contents: read
 jobs:
