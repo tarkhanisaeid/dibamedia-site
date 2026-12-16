@@ -1,7 +1,7 @@
 name: Public UX browser preview
 on:
   push:
-    branches: [feature/public-ux, feature/ux-polish, feature/motion-identity]
+    branches: [feature/public-ux, feature/ux-polish, feature/motion-identity, feature/hero-carousel]
 permissions:
   contents: read
 jobs:
