@@ -45,3 +45,24 @@ test('accepted offer creates exactly one contract with immutable source snapshot
  await assert.rejects(createContractFromOffer(db,id,{role:'buyer'}),TypeError);
  }finally{sql.close();}
 });
+
+test('signed contract activates all linked rights or none when overlapping',async()=>{
+ const {db,sql}=setup();
+ try{
+ sql.prepare("INSERT INTO crm_projects(id,title,market,asset,service,stage) VALUES(?,'Project','both','animation','license','active')").run(id);
+ sql.prepare("INSERT INTO crm_opportunities(id,project_id,title,market,kind,stage) VALUES(?,?,'Opportunity','both','licensing','won')").run(id,id);
+ sql.prepare("INSERT INTO commercial_offers(id,opportunity_id,title,offer_type,currency,amount_minor,actor,stage) VALUES(?,?,'Offer','license','USD',12345,'test','accepted')").run(id,id);
+ const c=await createContractFromOffer(db,id,actor);
+ sql.prepare("UPDATE crm_contracts SET stage='signed' WHERE id=?").run(c.id);
+ sql.prepare("INSERT INTO ip_catalog(id,slug,category) VALUES(?,'test-ip','animation')").run(id);
+ const grant=(territory,status)=>{const g=crypto.randomUUID();sql.prepare("INSERT INTO ip_rights_grants(id,ip_id,opportunity_id,right_type,territory,exclusivity,licensee,starts_on,ends_on,status,actor) VALUES(?,?,?,'digital',?,'exclusive','Test','2027-01-01','2028-01-01',?,'test')").run(g,id,id,territory,status);return g;};
+ const a=grant('CN','draft'),b=grant('RU','draft'),conflict=grant('WORLD','active');
+ for(const g of [a,b])sql.prepare("INSERT INTO commercial_offer_rights(offer_id,grant_id,actor) VALUES(?,?,'test')").run(id,g);
+ assert.equal((await activateContractRights(db,c.id,actor)).activated,0);
+ assert.equal(sql.prepare("SELECT count(*) n FROM ip_rights_grants WHERE status='draft'").get().n,2);
+ sql.prepare("UPDATE ip_rights_grants SET status='ended' WHERE id=?").run(conflict);
+ assert.equal((await activateContractRights(db,c.id,actor)).activated,2);
+ assert.equal((await activateContractRights(db,c.id,actor)).activated,0);
+ assert.equal(sql.prepare("SELECT count(*) n FROM ip_rights_grants WHERE status='active'").get().n,2);
+ }finally{sql.close();}
+});
