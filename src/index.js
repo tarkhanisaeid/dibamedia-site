@@ -55,6 +55,13 @@ export default {
   if(path==='/buyer'||path.startsWith('/buyer/'))return buyer(request,env);
   if(path==='/portal'||path.startsWith('/portal/'))return portal(request,env);
   if(path==='/admin'||path.startsWith('/admin/')) return admin(request,env);
+  const hubMatch=path.match(/^\/(en\/)?(about|documents|membership|opportunities|services|markets)\/?$/);
+  if(hubMatch){
+   if(request.method!=='GET')return new Response('Method not allowed',{status:405});
+   if(!path.endsWith('/')){const u=new URL(request.url);u.pathname+='/';return Response.redirect(u,301);}
+   const locale=hubMatch[1]?'en':'fa';
+   return renderContent(await publicPage(env.CMS_DB,locale,{page:hubMatch[2]}),env.CMS_DB,locale);
+  }
   const dynamic=request.method==='GET' && (path==='/'||path==='/en/');
   if(dynamic&&env.CMS_DB){
     const locale=path==='/'?'fa':'en';
