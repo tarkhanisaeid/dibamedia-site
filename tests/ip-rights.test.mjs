@@ -12,7 +12,7 @@ test('world matrix detects national exclusivity',()=>assert.equal(matrixCell([{.
 test('SQLite activation blocks overlapping worldwide rights',async()=>{
  const sql=new DatabaseSync(':memory:');
  try{
- sql.exec('CREATE TABLE ip_catalog(id TEXT PRIMARY KEY); CREATE TABLE crm_opportunities(id TEXT PRIMARY KEY);');
+ sql.exec('CREATE TABLE ip_catalog(id TEXT PRIMARY KEY); CREATE TABLE crm_opportunities(id TEXT PRIMARY KEY); CREATE TABLE commercial_offer_rights(grant_id TEXT);');
  sql.exec(readFileSync(new URL('../migrations/ip-rights.sql',import.meta.url),'utf8'));
  sql.prepare('INSERT INTO ip_catalog VALUES(?)').run(ip);
  const db={prepare(q){return {bind(...args){return {async run(){return {meta:{changes:Number(sql.prepare(q).run(...args).changes)}}}}}}}};
