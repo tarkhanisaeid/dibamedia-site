@@ -1,3 +1,4 @@
+import {addContractDocument,listContractDocuments,documentKinds} from './contract-documents.js';
 import {saveContractLegal} from './contract-legal.js';
 import {createContractFromOffer} from './contract-integration.js';
 import {linkOfferRight,reviewOfferRights} from './offer-rights.js';
@@ -99,6 +100,12 @@ export async function admin(request,env){
  if(!user) return method==='GET'?redirect('/admin/login'):page('<h1>ورود لازم است</h1>',403);
  try{
    if(method==='POST'){
+     if(path==='/admin/contracts/documents/add'){
+       const data=await form(request,32000);
+       if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
+       const result=await addContractDocument(env.CMS_DB,data,user);
+       return result.saved?redirect('/admin/contract-source?id='+encodeURIComponent(data.contract_id)):page('<h1>ثبت سند امکان‌پذیر نیست</h1>',409,{},user);
+     }
      if(path==='/admin/contracts/legal'){
        const data=await form(request,500000);
        if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
@@ -221,6 +228,10 @@ export async function admin(request,env){
      const c=await env.CMS_DB.prepare('SELECT c.*,s.offer_id,s.terms_snapshot,s.offer_revision FROM crm_contracts c JOIN crm_contract_offer_sources s ON s.contract_id=c.id WHERE c.id=?').bind(url.searchParams.get('id')||'').first();
      if(!c)return page('<h1>قرارداد یافت نشد</h1>',404,{},user);
      const terms=JSON.parse(c.terms_snapshot);
+     const docs=await listContractDocuments(env.CMS_DB,c.id,user);
+     const docLabels={draft:'پیش‌نویس',signed:'قرارداد امضاشده',nda:'محرمانگی',ownership:'مالکیت',annex:'الحاقیه',other:'سایر'};
+     const docsPanel='<article><h2>مستندات قرارداد</h2><p>ثبت مرجع سند؛ فایل در این سامانه بارگذاری نمی‌شود.</p>'+docs.map(d=>'<section><h3>'+esc(d.title)+'</h3><p>'+esc(docLabels[d.kind])+' · '+esc(d.version_label)+' · '+esc(d.created_at)+'</p><p>'+esc(d.reference)+'</p></section>').join('')+(!['cancelled','completed'].includes(c.stage)?'<form method="post" action="/admin/contracts/documents/add"><input type="hidden" name="csrf" value="'+esc(user.csrf)+'"><input type="hidden" name="contract_id" value="'+esc(c.id)+'"><label>نوع سند<select name="kind">'+documentKinds.map(k=>'<option value="'+k+'">'+esc(docLabels[k])+'</option>').join('')+'</select></label><label>عنوان<input name="title" required maxlength="180"></label><label>مرجع خصوصی سند<input name="reference" required maxlength="2000"></label><label>نسخه<input name="version_label" maxlength="80"></label><button>ثبت مرجع سند</button></form>':'')+'</article>';
+
      const legal=await env.CMS_DB.prepare('SELECT * FROM crm_contract_legal WHERE contract_id=?').bind(c.id).first();
      const legalFields=[['party_a','طرف اول',500],['party_b','طرف دوم',500],['governing_law','قانون حاکم',500],['terms_fa','مفاد فارسی',30000],['terms_en','مفاد انگلیسی',30000]];
      const legalPanel='<article><h2>اطلاعات حقوقی قرارداد</h2>'+(c.stage==='draft'?'<form method="post" action="/admin/contracts/legal"><input type="hidden" name="csrf" value="'+esc(user.csrf)+'"><input type="hidden" name="contract_id" value="'+esc(c.id)+'"><input type="hidden" name="revision" value="'+esc(String(legal?.revision??-1))+'">'+legalFields.map(([k,label,max])=>'<label>'+esc(label)+'<textarea name="'+k+'" maxlength="'+max+'" dir="'+(k==='terms_en'?'ltr':'auto')+'" rows="'+(max===30000?12:2)+'">'+esc(legal?.[k]||'')+'</textarea></label>').join('')+'<button>ذخیره مفاد قرارداد</button></form>':legalFields.map(([k,label])=>'<h3>'+esc(label)+'</h3><pre style="white-space:pre-wrap">'+esc(legal?.[k]||'—')+'</pre>').join(''))+'</article>';
@@ -228,7 +239,7 @@ export async function admin(request,env){
      const rightsPanel='<article><h2>حقوق مرتبط با پیشنهاد</h2><p>نمایش وضعیت فعلی حقوق؛ ثبت قرارداد به معنی فعال‌سازی نیست.</p>'+rights.map(g=>'<p>'+esc(g.title_fa||g.title_en)+' · '+esc(g.right_type)+' · '+esc(g.territory)+' · '+esc(g.exclusivity)+' · '+esc(g.starts_on)+' تا '+esc(g.ends_on)+' · '+esc(g.status)+'</p>').join('')+(rights.length?'':'<p>حقوق مرتبط ثبت نشده است.</p>')+'</article>';
 
      const labels={title:'عنوان',offer_type:'نوع معامله',amount_minor:'مبلغ (واحد خرد)',currency:'ارز',territory:'قلمرو',rights_scope:'حقوق',exclusivity:'انحصار',term_months:'مدت (ماه)',royalty_bps:'حق امتیاز (واحد پایه)',payment_terms:'شرایط پرداخت',valid_until:'اعتبار پیشنهاد'};
-     return page('<h1>'+esc(c.title)+'</h1><p>وضعیت: '+esc(c.stage)+'</p><p><a href="/admin/offers?id='+esc(c.opportunity_id)+'">بازگشت به پیشنهادها</a></p><article><h2>شرایط اولیه توافق</h2>'+Object.entries(labels).map(([k,v])=>'<p><strong>'+esc(v)+'</strong>: '+esc(String(terms[k]??'—'))+'</p>').join('')+'</article>'+legalPanel+rightsPanel,200,{},user,'contracts');
+     return page('<h1>'+esc(c.title)+'</h1><p>وضعیت: '+esc(c.stage)+'</p><p><a href="/admin/offers?id='+esc(c.opportunity_id)+'">بازگشت به پیشنهادها</a></p><article><h2>شرایط اولیه توافق</h2>'+Object.entries(labels).map(([k,v])=>'<p><strong>'+esc(v)+'</strong>: '+esc(String(terms[k]??'—'))+'</p>').join('')+'</article>'+legalPanel+rightsPanel+docsPanel,200,{},user,'contracts');
    }
    if(path==='/admin/offers'){
      const id=url.searchParams.get('id')||'';
