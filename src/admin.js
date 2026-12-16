@@ -1,3 +1,4 @@
+import {reviewLead,adminLeadPanel} from './sales-leads.js';
 import {salesView} from './sales-view.js';
 import {createAgent,createReferral,transitionSales} from './sales-network.js';
 import {revenueDashboard} from './revenue-dashboard.js';
@@ -119,6 +120,12 @@ export async function admin(request,env){
        if(data.confirm_rights!=='yes')return page('<h1>تأیید شرایط واگذاری الزامی است</h1>',400,{},user);
        const result=await activateContractRights(env.CMS_DB,data.contract_id,user);
        return result.activated>0?redirect('/admin/contract-source?id='+encodeURIComponent(data.contract_id)):page('<h1>حقوق جدید فعال نشد</h1><p>وضعیت قرارداد، حقوق قبلاً فعال‌شده یا تداخل حقوق را بررسی کنید.</p>',409,{},user);
+     }
+     if(path==='/admin/sales/lead-review'){
+       const data=await form(request,64000);
+       if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
+       const result=await reviewLead(env.CMS_DB,data,user);
+       return result.saved?redirect('/admin/sales'):page('<h1>ثبت انجام نشد</h1><a href="/admin/sales">بازگشت</a>',409,{},user);
      }
      if(['/admin/sales/agent','/admin/sales/referral','/admin/sales/transition'].includes(path)){
        const data=await form(request,64000);
@@ -285,7 +292,7 @@ export async function admin(request,env){
    }
    if(path.startsWith('/admin/media/file/')&&['GET','HEAD'].includes(method))return await serveMedia(env.CMS_DB,path.slice('/admin/media/file/'.length),true,method==='HEAD');
    if(method!=='GET')return page('<h1>روش نامعتبر</h1>',405,{Allow:'GET, POST'},user);
-   if(path==='/admin/sales')return page(await salesView(env.CMS_DB,user),200,{},user,'sales');
+   if(path==='/admin/sales')return page(await salesView(env.CMS_DB,user)+await adminLeadPanel(env.CMS_DB,user),200,{},user,'sales');
    if(path==='/admin/revenue')return page(await revenueDashboard(env.CMS_DB,user),200,{},user,'revenue');
    if(path==='/admin/finance')return page(await financeDashboard(env.CMS_DB,user),200,{},user,'contracts');
    if(path==='/admin/contract-source'){
