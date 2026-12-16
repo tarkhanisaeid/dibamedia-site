@@ -1,3 +1,4 @@
+import {financeDashboard} from './finance-dashboard.js';
 import {createInstallment,recordPayment,reversePayment} from './contract-finance.js';
 import {financePanel} from './contract-finance-view.js';
 import {createObligation,transitionObligation} from './contract-obligations.js';
@@ -262,6 +263,7 @@ export async function admin(request,env){
    }
    if(path.startsWith('/admin/media/file/')&&['GET','HEAD'].includes(method))return await serveMedia(env.CMS_DB,path.slice('/admin/media/file/'.length),true,method==='HEAD');
    if(method!=='GET')return page('<h1>روش نامعتبر</h1>',405,{Allow:'GET, POST'},user);
+   if(path==='/admin/finance')return page(await financeDashboard(env.CMS_DB,user),200,{},user,'contracts');
    if(path==='/admin/contract-source'){
      const c=await env.CMS_DB.prepare('SELECT c.*,s.offer_id,s.terms_snapshot,s.offer_revision FROM crm_contracts c JOIN crm_contract_offer_sources s ON s.contract_id=c.id WHERE c.id=?').bind(url.searchParams.get('id')||'').first();
      if(!c)return page('<h1>قرارداد یافت نشد</h1>',404,{},user);
@@ -285,7 +287,7 @@ export async function admin(request,env){
      const rightsPanel='<article><h2>حقوق مرتبط با پیشنهاد</h2><p>نمایش وضعیت فعلی حقوق؛ ثبت قرارداد به معنی فعال‌سازی نیست.</p>'+rights.map(g=>'<p>'+esc(g.title_fa||g.title_en)+' · '+esc(g.right_type)+' · '+esc(g.territory)+' · '+esc(g.exclusivity)+' · '+esc(g.starts_on)+' تا '+esc(g.ends_on)+' · '+esc(g.status)+'</p>').join('')+(rights.length?'':'<p>حقوق مرتبط ثبت نشده است.</p>')+'</article>';
 
      const labels={title:'عنوان',offer_type:'نوع معامله',amount_minor:'مبلغ (واحد خرد)',currency:'ارز',territory:'قلمرو',rights_scope:'حقوق',exclusivity:'انحصار',term_months:'مدت (ماه)',royalty_bps:'حق امتیاز (واحد پایه)',payment_terms:'شرایط پرداخت',valid_until:'اعتبار پیشنهاد'};
-     return page('<h1>'+esc(c.title)+'</h1><p>وضعیت: '+esc(c.stage)+'</p><p><a href="/admin/offers?id='+esc(c.opportunity_id)+'">بازگشت به پیشنهادها</a></p><article><h2>شرایط اولیه توافق</h2>'+Object.entries(labels).map(([k,v])=>'<p><strong>'+esc(v)+'</strong>: '+esc(String(terms[k]??'—'))+'</p>').join('')+'</article>'+legalPanel+rightsPanel+docsPanel+lifecyclePanel+activationPanel+await obligationsPanel(env.CMS_DB,c,user)+await financePanel(env.CMS_DB,c,user),200,{},user,'contracts');
+     return page('<h1>'+esc(c.title)+'</h1><p>وضعیت: '+esc(c.stage)+'</p><p><a href="/admin/offers?id='+esc(c.opportunity_id)+'">بازگشت به پیشنهادها</a></p><article><h2>شرایط اولیه توافق</h2>'+Object.entries(labels).map(([k,v])=>'<p><strong>'+esc(v)+'</strong>: '+esc(String(terms[k]??'—'))+'</p>').join('')+'</article>'+legalPanel+rightsPanel+docsPanel+lifecyclePanel+activationPanel+await obligationsPanel(env.CMS_DB,c,user)+ '<p><a href="/admin/finance">داشبورد مالی سراسری</a></p>'+await financePanel(env.CMS_DB,c,user),200,{},user,'contracts');
    }
    if(path==='/admin/offers'){
      const id=url.searchParams.get('id')||'';
