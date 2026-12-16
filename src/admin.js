@@ -297,6 +297,7 @@ export async function admin(request,env){
    }
    if(path==='/admin/ui.js')return new Response(uiScript,{headers:{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
    const crmKind=path.split('/')[2];
+   if(path==='/admin/contracts'&&url.searchParams.get('id')){const source=await env.CMS_DB.prepare('SELECT contract_id FROM crm_contract_offer_sources WHERE contract_id=?').bind(url.searchParams.get('id')).first();if(source)return redirect('/admin/contract-source?id='+encodeURIComponent(source.contract_id));}
    if(Object.hasOwn(crm,crmKind)&&path==='/admin/'+crmKind)return page(await crmView(env.CMS_DB,user,crmKind,url.searchParams),200,{},user,crmKind);
    if(path.startsWith('/admin/portal/image/'))return adminPortalImage(env.CMS_DB,path.split('/').at(-1));
    if(path==='/admin/buyers')return page(await buyerAdmin(env.CMS_DB,user,url.searchParams),200,{},user,'buyers');
