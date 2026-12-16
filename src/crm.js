@@ -29,6 +29,7 @@ export async function writeRecord(db,kind,data,actor){
  if(!recordId(id)||!/^(0|[1-9]\d*)$/.test(data.revision||'')||!Number.isSafeInteger(rev)||(isNew&&rev!==0))throw new TypeError('Invalid revision');
  const old=isNew?null:await getRecord(db,kind,id);
  if(!isNew&&(!old||old.revision!==rev))return {id,saved:false};
+ if(kind==='contracts'&&!isNew&&await db.prepare('SELECT contract_id FROM crm_contract_offer_sources WHERE contract_id=?').bind(id).first())throw new TypeError('Offer-derived contracts must be managed through the contract workflow');
  const values={};
  for(const [key,f] of Object.entries(fields)){
   const v=data[key];
