@@ -4,13 +4,14 @@ import {mkdir} from 'node:fs/promises';
 await mkdir('preview-screenshots',{recursive:true});
 const browser=await chromium.launch({headless:true});
 try{
- for(const width of [1440,390]){
+ for(const width of [1920,1440,390]){
  const page=await browser.newPage({viewport:{width,height:900}});
  for(const root of ['/','/en/']){
  for(const section of ['','catalog/','members/','documents/','opportunities/','membership/','about/','services/','activity/']){
  const path=root+section,response=await page.goto('http://127.0.0.1:8787'+path);
  assert.equal(response.status(),200,path);
  await page.locator('main').waitFor();
+ if(section===''&&width>=1051){const b=await page.locator('.hub-hero').boundingBox();assert.ok(b.x<=2&&b.width>=width-20,'Hero must be full bleed '+width);}
  if(section===''){const canvas=page.locator('.living-silk');await canvas.waitFor();await page.waitForFunction(()=>{const c=document.querySelector('.living-silk');return c.width>300&&c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(v=>v!==0);});const before=await canvas.evaluate(c=>c.toDataURL());await page.mouse.move(width*.7,220);await page.waitForTimeout(300);assert.notEqual(await canvas.evaluate(c=>c.toDataURL()),before,'Silk should animate');}
 
  if(section==='catalog/'){const filter=page.locator('.market-filters summary');await filter.click();assert.ok(await page.locator('.catalog-filter input[name=q]').isVisible(),'Filter input must be visible after opening');await filter.click();assert.ok(!(await page.locator('.catalog-filter input[name=q]').isVisible()),'Filter input must hide after closing');}
