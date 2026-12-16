@@ -1,0 +1,31 @@
+name: Contract obligations database migration
+on:
+  push:
+    branches: [feature/contract-obligations]
+    paths: ['.github/workflows/contract-obligations-migration.yml']
+permissions:
+  contents: read
+concurrency:
+  group: dibamedia-contract-db-migration
+  cancel-in-progress: false
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Regression tests
+        run: node --test tests/*.test.mjs
+      - name: Recovery bookmark
+        run: npx --yes wrangler@4.174.0 d1 time-travel info dibamedia-cms
+      - name: Apply additive migration
+        run: npx --yes wrangler@4.174.0 d1 execute dibamedia-cms --remote --file=migrations/contract-obligations.sql
+      - name: Verify schema
+        run: |
+          npx --yes wrangler@4.174.0 d1 execute dibamedia-cms --remote --json --command "SELECT count(*) AS n FROM sqlite_master WHERE (type='table' AND name IN ('crm_contract_obligations','crm_contract_obligation_events')) OR (type='index' AND name='crm_contract_obligations_due_idx')" > /tmp/verify.json
+          node -e "const r=require('/tmp/verify.json'); if(r[0]?.results?.[0]?.n!==3) process.exit(1); console.log('Obligation schema verified')"
