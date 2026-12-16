@@ -1,3 +1,4 @@
+import {createContractFromOffer} from './contract-integration.js';
 import {linkOfferRight,reviewOfferRights} from './offer-rights.js';
 import {rightsMatrix} from './ip-rights-matrix.js';
 import {createGrant,activateGrant,rightTypes} from './ip-rights.js';
@@ -97,6 +98,13 @@ export async function admin(request,env){
  if(!user) return method==='GET'?redirect('/admin/login'):page('<h1>ورود لازم است</h1>',403);
  try{
    if(method==='POST'){
+     if(path==='/admin/offers/create-contract'){
+       const data=await form(request,16000);
+       if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
+       await createContractFromOffer(env.CMS_DB,data.offer_id,user);
+       const source=await env.CMS_DB.prepare('SELECT contract_id FROM crm_contract_offer_sources WHERE offer_id=?').bind(data.offer_id).first();
+       return source?redirect('/admin/contract-source?id='+encodeURIComponent(source.contract_id)):page('<h1>پیشنهاد قابل تبدیل نیست</h1>',409,{},user);
+     }
      if(path==='/admin/offers/link-right'){
        const data=await form(request,16000);
        if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
@@ -202,9 +210,20 @@ export async function admin(request,env){
    }
    if(path.startsWith('/admin/media/file/')&&['GET','HEAD'].includes(method))return await serveMedia(env.CMS_DB,path.slice('/admin/media/file/'.length),true,method==='HEAD');
    if(method!=='GET')return page('<h1>روش نامعتبر</h1>',405,{Allow:'GET, POST'},user);
+   if(path==='/admin/contract-source'){
+     const c=await env.CMS_DB.prepare('SELECT c.*,s.offer_id,s.terms_snapshot,s.offer_revision FROM crm_contracts c JOIN crm_contract_offer_sources s ON s.contract_id=c.id WHERE c.id=?').bind(url.searchParams.get('id')||'').first();
+     if(!c)return page('<h1>قرارداد یافت نشد</h1>',404,{},user);
+     const terms=JSON.parse(c.terms_snapshot);
+     const labels={title:'عنوان',offer_type:'نوع معامله',amount_minor:'مبلغ (واحد خرد)',currency:'ارز',territory:'قلمرو',rights_scope:'حقوق',exclusivity:'انحصار',term_months:'مدت (ماه)',royalty_bps:'حق امتیاز (واحد پایه)',payment_terms:'شرایط پرداخت',valid_until:'اعتبار پیشنهاد'};
+     return page('<h1>'+esc(c.title)+'</h1><p>وضعیت: '+esc(c.stage)+'</p><p><a href="/admin/offers?id='+esc(c.opportunity_id)+'">بازگشت به پیشنهادها</a></p><article><h2>شرایط اولیه توافق</h2>'+Object.entries(labels).map(([k,v])=>'<p><strong>'+esc(v)+'</strong>: '+esc(String(terms[k]??'—'))+'</p>').join('')+'</article>',200,{},user,'contracts');
+   }
    if(path==='/admin/offers'){
      const id=url.searchParams.get('id')||'';
      const offers=await listOffers(env.CMS_DB,id,user);
+     const sources=(await env.CMS_DB.prepare('SELECT s.offer_id,s.contract_id FROM crm_contract_offer_sources s JOIN commercial_offers o ON o.id=s.offer_id WHERE o.opportunity_id=?').bind(id).all()).results;
+     const sourceMap=new Map(sources.map(s=>[s.offer_id,s.contract_id]));
+     const contractAction=o=>sourceMap.has(o.id)?'<p><a href="/admin/contract-source?id='+esc(sourceMap.get(o.id))+'">مشاهده قرارداد مرتبط</a></p>':o.stage==='accepted'?'<form method="post" action="/admin/offers/create-contract"><input type="hidden" name="csrf" value="'+esc(user.csrf)+'"><input type="hidden" name="offer_id" value="'+esc(o.id)+'"><button>ایجاد پیش‌نویس قرارداد</button></form>':'';
+
      const candidates=(await env.CMS_DB.prepare("SELECT g.id,g.right_type,g.territory,c.title_fa,c.title_en FROM ip_rights_grants g JOIN ip_catalog c ON c.id=g.ip_id WHERE g.opportunity_id=? AND g.status='draft' ORDER BY g.created_at DESC LIMIT 200").bind(id).all()).results;
      const rightsPanels=new Map();
      for(const o of offers){
@@ -220,7 +239,7 @@ export async function admin(request,env){
      if(!opportunity)return page('<h1>فرصت یافت نشد</h1>',404,{},user);
      const field=(label,name,attrs='')=>'<label>'+label+'<input name="'+name+'" '+attrs+'></label>';
      const select=(label,name,values)=>'<label>'+label+'<select name="'+name+'">'+values.map(v=>'<option>'+esc(v)+'</option>').join('')+'</select></label>';
-     return page('<h1>پیشنهادهای تجاری · '+esc(opportunity.title)+'</h1><a href="/admin/deal-room?id='+esc(id)+'">اتاق مذاکره</a><article><h2>پیش‌نویس جدید</h2><form method="post" action="/admin/offers/add"><input type="hidden" name="csrf" value="'+esc(user.csrf)+'"><input type="hidden" name="opportunity_id" value="'+esc(id)+'">'+field('عنوان','title','required maxlength="180"')+select('نوع معامله','offer_type',offerTypes)+field('کد ارز (ISO)','currency','required pattern="[A-Z]{3}" maxlength="3"')+field('مبلغ در کوچک‌ترین واحد ارز','amount_minor','required type="number" min="0" step="1"')+field('قلمرو','territory','maxlength="500"')+field('حقوق قابل واگذاری','rights_scope','maxlength="4000"')+select('انحصار','exclusivity',exclusivityTypes)+field('مدت (ماه)','term_months','type="number" min="1" max="1200"')+field('حق امتیاز (۱۰۰ واحد = ۱ درصد)','royalty_bps','type="number" min="0" max="10000"')+field('شرایط پرداخت','payment_terms','maxlength="4000"')+field('اعتبار تا','valid_until','type="date"')+'<button>ذخیره پیش‌نویس</button></form></article><article><h2>پیشنهادهای ثبت‌شده</h2>'+offers.map(o=>'<section><h3>'+esc(o.title)+'</h3><p>'+esc(o.currency)+' · '+esc(String(o.amount_minor))+' (واحد خرد) · '+esc(labels[o.stage]||o.stage)+'</p><p>'+esc(o.territory)+' · '+esc(o.rights_scope)+'</p>'+(rightsPanels.get(o.id)||'')+controls(o)+'</section>').join('')+'</article>',200,{},user,'opportunities');
+     return page('<h1>پیشنهادهای تجاری · '+esc(opportunity.title)+'</h1><a href="/admin/deal-room?id='+esc(id)+'">اتاق مذاکره</a><article><h2>پیش‌نویس جدید</h2><form method="post" action="/admin/offers/add"><input type="hidden" name="csrf" value="'+esc(user.csrf)+'"><input type="hidden" name="opportunity_id" value="'+esc(id)+'">'+field('عنوان','title','required maxlength="180"')+select('نوع معامله','offer_type',offerTypes)+field('کد ارز (ISO)','currency','required pattern="[A-Z]{3}" maxlength="3"')+field('مبلغ در کوچک‌ترین واحد ارز','amount_minor','required type="number" min="0" step="1"')+field('قلمرو','territory','maxlength="500"')+field('حقوق قابل واگذاری','rights_scope','maxlength="4000"')+select('انحصار','exclusivity',exclusivityTypes)+field('مدت (ماه)','term_months','type="number" min="1" max="1200"')+field('حق امتیاز (۱۰۰ واحد = ۱ درصد)','royalty_bps','type="number" min="0" max="10000"')+field('شرایط پرداخت','payment_terms','maxlength="4000"')+field('اعتبار تا','valid_until','type="date"')+'<button>ذخیره پیش‌نویس</button></form></article><article><h2>پیشنهادهای ثبت‌شده</h2>'+offers.map(o=>'<section><h3>'+esc(o.title)+'</h3><p>'+esc(o.currency)+' · '+esc(String(o.amount_minor))+' (واحد خرد) · '+esc(labels[o.stage]||o.stage)+'</p><p>'+esc(o.territory)+' · '+esc(o.rights_scope)+'</p>'+(rightsPanels.get(o.id)||'')+contractAction(o)+controls(o)+'</section>').join('')+'</article>',200,{},user,'opportunities');
    }
    if(path==='/admin/deal-room'){
      const id=url.searchParams.get('id')||'';
