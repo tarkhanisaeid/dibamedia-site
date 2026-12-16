@@ -1,7 +1,7 @@
 name: Public UX checks
 on:
   push:
-    branches: [feature/public-ux, feature/ux-polish]
+    branches: [feature/public-ux, feature/ux-polish, feature/motion-identity]
 permissions:
   contents: read
 jobs:
