@@ -1,0 +1,32 @@
+name: Public live smoke check
+on:
+  push:
+    paths: ['.github/workflows/public-live-check.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check live bilingual pages
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          const origin='https://dibamedia-site.tarkhani-saeid.workers.dev';
+          for(const root of ['/','/en/']){
+            for(const section of ['','about/','documents/','membership/','opportunities/','services/','catalog/','members/','activity/']){
+              const path=root+section;
+              const r=await fetch(origin+path,{signal:AbortSignal.timeout(20000)});
+              const html=await r.text();
+              console.log(path,r.status,html.length);
+              assert.equal(r.status,200,path);
+              assert.ok(html.includes('mobile-nav'),path+' missing new navigation');
+              assert.ok(html.includes('lang="'+(root==='/'?'fa':'en')+'"'),path+' locale');
+            }
+          }
+          JS
