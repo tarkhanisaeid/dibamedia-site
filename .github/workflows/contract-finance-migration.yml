@@ -1,0 +1,27 @@
+name: Contract finance migration
+on:
+  push:
+    branches: [feature/contract-finance]
+    paths: ['.github/workflows/contract-finance-migration.yml']
+permissions:
+  contents: read
+concurrency:
+  group: dibamedia-contract-db-migration
+  cancel-in-progress: false
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test tests/*.test.mjs
+      - run: npx --yes wrangler@4.174.0 d1 time-travel info dibamedia-cms
+      - run: npx --yes wrangler@4.174.0 d1 execute dibamedia-cms --remote --file=migrations/contract-finance.sql
+      - run: |
+          npx --yes wrangler@4.174.0 d1 execute dibamedia-cms --remote --json --command "SELECT count(*) AS n FROM sqlite_master WHERE name IN ('crm_contract_installments','crm_contract_payments','crm_contract_payment_reversals','crm_contract_installments_due_idx','crm_contract_payments_installment_idx')" > /tmp/finance-verify.json
+          node -e "const r=require('/tmp/finance-verify.json');if(r[0].results[0].n!==5)process.exit(1)"
