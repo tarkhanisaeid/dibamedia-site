@@ -19,6 +19,6 @@ export async function createGrant(db,data,actor){
 }
 export async function activateGrant(db,id,revision,actor){
  admin(actor);if(!recordId(id)||!Number.isSafeInteger(revision)||revision<0)throw new TypeError('Invalid grant revision');
- const r=await db.prepare("UPDATE ip_rights_grants AS t SET status='active',revision=revision+1,actor=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=? AND status='draft' AND NOT EXISTS(SELECT 1 FROM ip_rights_grants g WHERE g.ip_id=t.ip_id AND g.right_type=t.right_type AND g.status='active' AND (g.territory=t.territory OR g.territory='WORLD' OR t.territory='WORLD') AND g.starts_on<=t.ends_on AND g.ends_on>=t.starts_on AND (g.exclusivity='exclusive' OR t.exclusivity='exclusive'))").bind(actor.email,id,revision).run();
+ const r=await db.prepare("UPDATE ip_rights_grants AS t SET status='active',revision=revision+1,actor=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=? AND status='draft' AND NOT EXISTS(SELECT 1 FROM commercial_offer_rights r WHERE r.grant_id=t.id) AND NOT EXISTS(SELECT 1 FROM ip_rights_grants g WHERE g.ip_id=t.ip_id AND g.right_type=t.right_type AND g.status='active' AND (g.territory=t.territory OR g.territory='WORLD' OR t.territory='WORLD') AND g.starts_on<=t.ends_on AND g.ends_on>=t.starts_on AND (g.exclusivity='exclusive' OR t.exclusivity='exclusive'))").bind(actor.email,id,revision).run();
  return {saved:r.meta.changes===1};
 }
