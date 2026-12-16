@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createContractFromOffer} from '../src/contract-integration.js';
+import {activateContractRights} from '../src/contract-rights.js';
 import {setup} from './d1-fixture.mjs';
 import {transitionContract} from '../src/contract-lifecycle.js';
 import {saveContractLegal} from '../src/contract-legal.js';
@@ -9,7 +11,8 @@ const id='12345678-1234-4234-8234-123456789abc';
 test('contract review requires legal terms and signature requires document',async()=>{
  const {db,sql}=setup();
  try{
- sql.exec('PRAGMA foreign_keys=OFF');
+ sql.prepare("INSERT INTO crm_projects(id,title,market,asset,service,stage) VALUES(?, 'Project','both','animation','license','active')").run(id);
+ sql.prepare("INSERT INTO crm_opportunities(id,project_id,title,market,kind,stage) VALUES(?,?,'Opportunity','both','licensing','won')").run(id,id);
  sql.prepare("INSERT INTO crm_contracts(id,opportunity_id,title,stage) VALUES(?,?,?,'draft')").run(id,id,'Test contract');
  const step=(from_stage,to_stage,revision,note='')=>transitionContract(db,{contract_id:id,from_stage,to_stage,revision:String(revision),note},actor);
  assert.equal((await step('draft','review',0)).saved,false);
@@ -22,5 +25,23 @@ test('contract review requires legal terms and signature requires document',asyn
  assert.equal(sql.prepare('SELECT count(*) n FROM crm_contract_events').get().n,2);
  assert.equal(sql.prepare('SELECT stage FROM crm_contracts WHERE id=?').get(id).stage,'signed');
  await assert.rejects(step('signed','cancelled',2),TypeError);
+ }finally{sql.close();}
+});
+
+test('accepted offer creates exactly one contract with immutable source snapshot',async()=>{
+ const {db,sql}=setup();
+ try{
+ sql.prepare("INSERT INTO crm_projects(id,title,market,asset,service,stage) VALUES(?, 'Project','both','animation','license','active')").run(id);
+ sql.prepare("INSERT INTO crm_opportunities(id,project_id,title,market,kind,stage) VALUES(?,?,'Opportunity','both','licensing','won')").run(id,id);
+ sql.prepare("INSERT INTO commercial_offers(id,opportunity_id,title,offer_type,currency,amount_minor,actor) VALUES(?,?,'Offer','license','USD',12345,'test')").run(id,id);
+ assert.equal((await createContractFromOffer(db,id,actor)).saved,false);
+ sql.prepare("UPDATE commercial_offers SET stage='accepted' WHERE id=?").run(id);
+ const c=await createContractFromOffer(db,id,actor);
+ assert.equal(c.saved,true);
+ assert.equal((await createContractFromOffer(db,id,actor)).saved,false);
+ assert.equal(sql.prepare('SELECT count(*) n FROM crm_contracts').get().n,1);
+ assert.equal(JSON.parse(sql.prepare('SELECT terms_snapshot FROM crm_contract_offer_sources').get().terms_snapshot).amount_minor,12345);
+ assert.equal((await activateContractRights(db,c.id,actor)).activated,0);
+ await assert.rejects(createContractFromOffer(db,id,{role:'buyer'}),TypeError);
  }finally{sql.close();}
 });
