@@ -11,6 +11,8 @@ try{
  const path=root+section,response=await page.goto('http://127.0.0.1:8787'+path);
  assert.equal(response.status(),200,path);
  await page.locator('main').waitFor();
+ if(section===''){const canvas=page.locator('.living-silk');await canvas.waitFor();await page.waitForFunction(()=>{const c=document.querySelector('.living-silk');return c.width>300&&c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(v=>v!==0);});const before=await canvas.evaluate(c=>c.toDataURL());await page.mouse.move(width*.7,220);await page.waitForTimeout(300);assert.notEqual(await canvas.evaluate(c=>c.toDataURL()),before,'Silk should animate');}
+
  if(section==='catalog/'){const filter=page.locator('.market-filters summary');await filter.click();assert.ok(await page.locator('.catalog-filter input[name=q]').isVisible(),'Filter input must be visible after opening');await filter.click();assert.ok(!(await page.locator('.catalog-filter input[name=q]').isVisible()),'Filter input must hide after closing');}
  assert.ok(await page.locator('body').evaluate(el=>el.scrollWidth<=window.innerWidth+2),'Overflow '+path+' '+width);
  if(width===390){const menu=page.locator('.mobile-nav summary');await menu.click();assert.ok(await page.locator('.mobile-nav nav a').first().isVisible());await menu.click();}
