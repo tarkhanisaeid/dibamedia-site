@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {setup} from './d1-fixture.mjs';
+import {createAgent,createReferral,transitionSales} from '../src/sales-network.js';
+import {createRevenuePlan} from '../src/revenue-sharing.js';
+import {addAgentCommission} from '../src/sales-commission.js';
+import {submitLead} from '../src/sales-leads.js';
+test('sales approval, access control and commission',async()=>{
+ const {db,sql}=setup(),id=crypto.randomUUID(),actor={role:'admin',email:'test@example.invalid'};
+ sql.prepare("INSERT INTO crm_partners(id,title,kind,market,stage) VALUES(?,'Agent','company','both','active')").run(id);
+ sql.prepare("INSERT INTO crm_projects(id,title,market,asset,service,stage) VALUES(?,'Project','both','animation','license','active')").run(id);
+ sql.prepare("INSERT INTO crm_opportunities(id,project_id,title,market,kind,stage) VALUES(?,?,'Opportunity','international','licensing','identified')").run(id,id);
+ sql.prepare("INSERT INTO crm_contracts(id,opportunity_id,title,stage) VALUES(?,?, 'Contract','draft')").run(id,id);
+ const agent=await createAgent(db,{partner_id:id,market:'both',commission_bps:'1000'},actor);assert.equal(agent.saved,true);
+ assert.equal((await transitionSales(db,{type:'agent',id:agent.id,from_status:'draft',to_status:'active',revision:'0'},actor)).saved,true);
+ const referral=await createReferral(db,{agent_id:agent.id,opportunity_id:id},actor);assert.equal(referral.saved,true);
+ assert.equal((await createReferral(db,{agent_id:agent.id,opportunity_id:id},actor)).saved,false);
+ const plan=await createRevenuePlan(db,id,actor),d={plan_id:plan.id,contract_id:id,confirm:'yes'};
+ assert.equal((await addAgentCommission(db,d,actor)).saved,false);
+ assert.equal((await transitionSales(db,{type:'referral',id:referral.id,from_status:'review',to_status:'approved',revision:'0'},actor)).saved,true);
+ assert.equal((await addAgentCommission(db,d,actor)).saved,true);
+ assert.equal((await addAgentCommission(db,d,actor)).saved,false);
+ assert.equal(sql.prepare("SELECT share_bps FROM crm_revenue_shares WHERE plan_id=?").get(plan.id).share_bps,1000);
+ await assert.rejects(addAgentCommission(db,d,{role:'member'}));
+ assert.equal(await submitLead(db,{company:'Test',contact:'',description:'Test',market:'international',confirm:'yes'},{partner_id:id,session:'forged'}),false);
+});
