@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {setup} from './d1-fixture.mjs';
+import {saveDocument,publishDocument,publicDocuments} from '../src/consortium-documents.js';
+test('only approved current documents are public',async()=>{
+ const {db,sql}=setup(),a={role:'admin',email:'test@example.invalid'},d={category:'charter',locale:'fa',title:'Test charter',body:'<script>private</script>',file_url:''};
+ await assert.rejects(saveDocument(db,d,{role:'member'}));
+ await assert.rejects(saveDocument(db,{...d,file_url:'javascript:alert(1)'},a));
+ assert.equal((await saveDocument(db,d,a)).saved,true);
+ assert.equal(await publicDocuments(db,'fa'),'');
+ const id=sql.prepare('SELECT id FROM consortium_documents WHERE version=1').get().id;
+ await assert.rejects(publishDocument(db,{id},a));
+ assert.equal((await publishDocument(db,{id,confirm:'yes'},a)).saved,true);
+ assert.match(await publicDocuments(db,'fa'),/&lt;script&gt;/);
+ assert.equal(await publicDocuments(db,'en'),'');
+ await saveDocument(db,{...d,body:'Second version'},a);
+ const id2=sql.prepare('SELECT id FROM consortium_documents WHERE version=2').get().id;
+ assert.doesNotMatch(await publicDocuments(db,'fa'),/Second version/);
+ assert.equal((await publishDocument(db,{id:id2,confirm:'yes'},a)).saved,true);
+ assert.match(await publicDocuments(db,'fa'),/Second version/);
+ assert.doesNotMatch(await publicDocuments(db,'fa'),/private/);
+ assert.equal((await publishDocument(db,{id,confirm:'yes'},a)).saved,false);
+});
