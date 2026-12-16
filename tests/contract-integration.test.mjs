@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {setup} from './d1-fixture.mjs';
+import {transitionContract} from '../src/contract-lifecycle.js';
+import {saveContractLegal} from '../src/contract-legal.js';
+import {addContractDocument} from '../src/contract-documents.js';
+const actor={role:'admin',email:'test-admin'};
+const id='12345678-1234-4234-8234-123456789abc';
+test('contract review requires legal terms and signature requires document',async()=>{
+ const {db,sql}=setup();
+ try{
+ sql.exec('PRAGMA foreign_keys=OFF');
+ sql.prepare("INSERT INTO crm_contracts(id,opportunity_id,title,stage) VALUES(?,?,?,'draft')").run(id,id,'Test contract');
+ const step=(from_stage,to_stage,revision,note='')=>transitionContract(db,{contract_id:id,from_stage,to_stage,revision:String(revision),note},actor);
+ assert.equal((await step('draft','review',0)).saved,false);
+ assert.equal((await saveContractLegal(db,{contract_id:id,revision:'-1',party_a:'A',party_b:'B',governing_law:'Test',terms_fa:'Terms',terms_en:''},actor)).saved,true);
+ assert.equal((await step('draft','review',0)).saved,true);
+ assert.equal((await step('review','signed',1)).saved,false);
+ assert.equal((await addContractDocument(db,{contract_id:id,kind:'signed',title:'Signed test',reference:'private:test',version_label:'1'},actor)).saved,true);
+ assert.equal((await step('review','signed',1)).saved,true);
+ assert.equal((await step('review','signed',1)).saved,false);
+ assert.equal(sql.prepare('SELECT count(*) n FROM crm_contract_events').get().n,2);
+ assert.equal(sql.prepare('SELECT stage FROM crm_contracts WHERE id=?').get(id).stage,'signed');
+ await assert.rejects(step('signed','cancelled',2),TypeError);
+ }finally{sql.close();}
+});
