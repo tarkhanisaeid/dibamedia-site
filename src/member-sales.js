@@ -1,0 +1,10 @@
+import {esc} from './media.js';
+import {recordId} from './operations.js';
+const labels={review:'در انتظار بررسی',approved:'تأییدشده',rejected:'ردشده',identified:'شناسایی',qualified:'ارزیابی',proposal:'پیشنهاد',negotiation:'مذاکره',won:'موفق',lost:'ناموفق',onhold:'متوقف'};
+export async function memberSales(db,actor){
+ if(!recordId(actor?.partner_id)||!actor.session)throw new TypeError('Invalid member');
+ const agent=await db.prepare("SELECT s.id,s.market,s.territory,s.commission_bps FROM crm_sales_agents s JOIN portal_accounts a ON a.partner_id=s.partner_id JOIN crm_partners p ON p.id=a.partner_id JOIN member_profiles m ON m.partner_id=a.partner_id WHERE s.partner_id=? AND a.session_hash=? AND a.enabled=1 AND a.expires>? AND s.status='active' AND p.stage='active' AND m.membership_status='active'").bind(actor.partner_id,actor.session,Math.floor(Date.now()/1000)).first();
+ if(!agent)return null;
+ const rows=(await db.prepare("SELECT r.status,r.commission_bps,r.created_at,o.title,o.stage FROM crm_sales_referrals r JOIN crm_opportunities o ON o.id=r.opportunity_id JOIN crm_sales_agents s ON s.id=r.agent_id JOIN portal_accounts a ON a.partner_id=s.partner_id JOIN crm_partners p ON p.id=a.partner_id JOIN member_profiles m ON m.partner_id=a.partner_id WHERE s.id=? AND s.partner_id=? AND a.session_hash=? AND a.enabled=1 AND a.expires>? AND s.status='active' AND p.stage='active' AND m.membership_status='active' ORDER BY r.created_at DESC LIMIT 200").bind(agent.id,actor.partner_id,actor.session,Math.floor(Date.now()/1000)).all()).results;
+ return '<article><h1>پورتال نماینده تجاری</h1><p>قلمرو: '+esc(agent.territory)+' · نرخ پایه: '+esc(String(agent.commission_bps/100))+'٪</p><p>نرخ ثبت‌شده به معنی درآمد قطعی نیست.</p><h2>فرصت‌های معرفی‌شده</h2>'+rows.map(r=>'<section><h3>'+esc(r.title)+'</h3><p>'+esc(labels[r.status])+' · '+esc(labels[r.stage])+' · '+esc(String(r.commission_bps/100))+'٪</p></section>').join('')+(rows.length?'':'<p>هنوز معرفی ثبت نشده است.</p>')+'<p><a href="/portal/revenue">درآمد و تسویه‌حساب من</a></p><a href="/portal/">بازگشت</a></article>';
+}
