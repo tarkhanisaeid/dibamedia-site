@@ -38,6 +38,10 @@ jobs:
       - name: Run regression tests
         run: node --test tests/*.test.mjs
 
+      - name: Apply consortium documents schema
+        if: steps.creds.outputs.ready == 'true' && github.ref == 'refs/heads/main'
+        run: npx --yes wrangler@4 d1 execute dibamedia-cms --remote --file=migrations/consortium-documents.sql
+
       - name: Deploy static assets
-        if: steps.creds.outputs.ready == 'true'
+        if: steps.creds.outputs.ready == 'true' && github.ref == 'refs/heads/main'
         run: npx --yes wrangler@4 deploy

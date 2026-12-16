@@ -1,0 +1,7 @@
+import {esc} from './media.js';
+export function publicNav(locale,current='',otherUrl){
+ const fa=locale==='fa',root=fa?'/':'/en/';
+ const links=fa?[['about','کنسرسیوم'],['documents','اسناد و مقررات'],['catalog','بانک آثار و IP'],['members','اعضا و شرکت‌ها'],['opportunities','فرصت‌های همکاری'],['activity','اخبار و رویدادها'],['membership','عضویت']]:[['catalog','IP marketplace'],['members','Studios & partners'],['opportunities','Business opportunities'],['services','Services'],['activity','Updates'],['about','About']];
+ const items=links.map(([id,label])=>'<a href="'+root+id+'/"'+(current===id?' aria-current="page"':'')+'>'+esc(label)+'</a>').join('');
+ return '<header class="top" id="top"><div class="wrap navrow"><a class="brand" href="'+root+'"><img src="/assets/img/mark.png" alt=""><span><strong>'+(fa?'دیبامدیا':'Diba Media')+'</strong><small>'+(fa?'ابریشمی از فرهنگ':'Creative commercialization')+'</small></span></a><nav class="navlinks" aria-label="'+(fa?'ناوبری اصلی':'Main navigation')+'">'+items+'</nav><details class="mobile-nav"><summary>'+(fa?'منو':'Menu')+'</summary><nav aria-label="'+(fa?'منوی موبایل':'Mobile navigation')+'">'+items+'</nav></details><div class="nav-actions"><a class="lang" href="'+esc(otherUrl||(fa?'/en/':'/'))+'">'+(fa?'EN':'فارسی')+'</a><a class="btn" href="'+(fa?'/portal/':'/buyer/?lang=en')+'">'+(fa?'ورود اعضا':'Buyer workspace')+'</a></div></div></header>';
+}
