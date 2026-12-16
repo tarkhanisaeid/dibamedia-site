@@ -1,3 +1,4 @@
+import {revenueDashboard} from './revenue-dashboard.js';
 import {createRevenuePlan,addRevenueShare,activateRevenuePlan,allocateRevenue} from './revenue-sharing.js';
 import {recordSettlement,reverseSettlement} from './revenue-settlements.js';
 import {revenuePanel} from './revenue-view.js';
@@ -275,6 +276,7 @@ export async function admin(request,env){
    }
    if(path.startsWith('/admin/media/file/')&&['GET','HEAD'].includes(method))return await serveMedia(env.CMS_DB,path.slice('/admin/media/file/'.length),true,method==='HEAD');
    if(method!=='GET')return page('<h1>روش نامعتبر</h1>',405,{Allow:'GET, POST'},user);
+   if(path==='/admin/revenue')return page(await revenueDashboard(env.CMS_DB,user),200,{},user,'revenue');
    if(path==='/admin/finance')return page(await financeDashboard(env.CMS_DB,user),200,{},user,'contracts');
    if(path==='/admin/contract-source'){
      const c=await env.CMS_DB.prepare('SELECT c.*,s.offer_id,s.terms_snapshot,s.offer_revision FROM crm_contracts c JOIN crm_contract_offer_sources s ON s.contract_id=c.id WHERE c.id=?').bind(url.searchParams.get('id')||'').first();
