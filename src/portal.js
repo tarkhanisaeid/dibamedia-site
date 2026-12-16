@@ -1,3 +1,4 @@
+import {submitLead,memberLeadPanel} from './sales-leads.js';
 import {memberSales} from './member-sales.js';
 import {memberRevenue} from './member-revenue.js';
 import {esc,isRaster,MAX_IMAGE,MAX_ITEMS,MEDIA_BUDGET} from './media.js';
@@ -104,7 +105,12 @@ export async function portal(request,env){
    const data=await multipart(request);if(!await validCsrf(request,env,actor,data.get('csrf')))return page('<h1>درخواست نامعتبر</h1>',403);
    return await submit(db,actor,data)?redirect('/portal/?done=1'):page('<h1>ثبت انجام نشد</h1><p>نسخه پرونده تغییر کرده، شناسه تکراری است یا سقف ارسال تکمیل شده است.</p><a href="/portal/">بازگشت</a>',409);
   }
-  if(request.method==='GET'&&path==='/portal/sales'){const body=await memberSales(db,actor);return body?page(body):page('<h1>دسترسی نمایندگی فعال لازم است</h1>',403);}
+  if(request.method==='POST'&&path==='/portal/sales/lead'){
+   const data=await boundedForm(request,32000);
+   if(!await validCsrf(request,env,actor,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403);
+   return await submitLead(db,data,actor)?redirect('/portal/sales'):page('<h1>ثبت انجام نشد</h1><a href="/portal/sales">بازگشت</a>',409);
+  }
+  if(request.method==='GET'&&path==='/portal/sales'){const body=await memberSales(db,actor);return body?page(body+await memberLeadPanel(db,actor)):page('<h1>دسترسی نمایندگی فعال لازم است</h1>',403);}
   if(request.method==='GET'&&path==='/portal/revenue')return page(await memberRevenue(db,actor));
   if(request.method==='GET'&&path.startsWith('/portal/image/'))return imageResponse(db,path.split('/').at(-1),actor.partner_id);
   if(request.method!=='GET'||!['/portal','/portal/'].includes(path))return page('<h1>صفحه یافت نشد</h1>',404);
