@@ -1,3 +1,4 @@
+import {addAgentCommission,commissionPanel,salesMetrics} from './sales-commission.js';
 import {reviewLead,adminLeadPanel} from './sales-leads.js';
 import {salesView} from './sales-view.js';
 import {createAgent,createReferral,transitionSales} from './sales-network.js';
@@ -120,6 +121,12 @@ export async function admin(request,env){
        if(data.confirm_rights!=='yes')return page('<h1>تأیید شرایط واگذاری الزامی است</h1>',400,{},user);
        const result=await activateContractRights(env.CMS_DB,data.contract_id,user);
        return result.activated>0?redirect('/admin/contract-source?id='+encodeURIComponent(data.contract_id)):page('<h1>حقوق جدید فعال نشد</h1><p>وضعیت قرارداد، حقوق قبلاً فعال‌شده یا تداخل حقوق را بررسی کنید.</p>',409,{},user);
+     }
+     if(path==='/admin/sales/commission'){
+       const data=await form(request,64000);
+       if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
+       const result=await addAgentCommission(env.CMS_DB,data,user);
+       return result.saved?redirect('/admin/contract-source?id='+encodeURIComponent(data.contract_id)):page('<h1>ثبت سهم انجام نشد</h1>',409,{},user);
      }
      if(path==='/admin/sales/lead-review'){
        const data=await form(request,64000);
@@ -292,7 +299,7 @@ export async function admin(request,env){
    }
    if(path.startsWith('/admin/media/file/')&&['GET','HEAD'].includes(method))return await serveMedia(env.CMS_DB,path.slice('/admin/media/file/'.length),true,method==='HEAD');
    if(method!=='GET')return page('<h1>روش نامعتبر</h1>',405,{Allow:'GET, POST'},user);
-   if(path==='/admin/sales')return page(await salesView(env.CMS_DB,user)+await adminLeadPanel(env.CMS_DB,user),200,{},user,'sales');
+   if(path==='/admin/sales')return page(await salesView(env.CMS_DB,user)+await adminLeadPanel(env.CMS_DB,user)+await salesMetrics(env.CMS_DB,user),200,{},user,'sales');
    if(path==='/admin/revenue')return page(await revenueDashboard(env.CMS_DB,user),200,{},user,'revenue');
    if(path==='/admin/finance')return page(await financeDashboard(env.CMS_DB,user),200,{},user,'contracts');
    if(path==='/admin/contract-source'){
@@ -318,7 +325,7 @@ export async function admin(request,env){
      const rightsPanel='<article><h2>حقوق مرتبط با پیشنهاد</h2><p>نمایش وضعیت فعلی حقوق؛ ثبت قرارداد به معنی فعال‌سازی نیست.</p>'+rights.map(g=>'<p>'+esc(g.title_fa||g.title_en)+' · '+esc(g.right_type)+' · '+esc(g.territory)+' · '+esc(g.exclusivity)+' · '+esc(g.starts_on)+' تا '+esc(g.ends_on)+' · '+esc(g.status)+'</p>').join('')+(rights.length?'':'<p>حقوق مرتبط ثبت نشده است.</p>')+'</article>';
 
      const labels={title:'عنوان',offer_type:'نوع معامله',amount_minor:'مبلغ (واحد خرد)',currency:'ارز',territory:'قلمرو',rights_scope:'حقوق',exclusivity:'انحصار',term_months:'مدت (ماه)',royalty_bps:'حق امتیاز (واحد پایه)',payment_terms:'شرایط پرداخت',valid_until:'اعتبار پیشنهاد'};
-     return page('<h1>'+esc(c.title)+'</h1><p>وضعیت: '+esc(c.stage)+'</p><p><a href="/admin/offers?id='+esc(c.opportunity_id)+'">بازگشت به پیشنهادها</a></p><article><h2>شرایط اولیه توافق</h2>'+Object.entries(labels).map(([k,v])=>'<p><strong>'+esc(v)+'</strong>: '+esc(String(terms[k]??'—'))+'</p>').join('')+'</article>'+legalPanel+rightsPanel+docsPanel+lifecyclePanel+activationPanel+await obligationsPanel(env.CMS_DB,c,user)+ '<p><a href="/admin/finance">داشبورد مالی سراسری</a></p>'+await financePanel(env.CMS_DB,c,user)+await revenuePanel(env.CMS_DB,c,user),200,{},user,'contracts');
+     return page('<h1>'+esc(c.title)+'</h1><p>وضعیت: '+esc(c.stage)+'</p><p><a href="/admin/offers?id='+esc(c.opportunity_id)+'">بازگشت به پیشنهادها</a></p><article><h2>شرایط اولیه توافق</h2>'+Object.entries(labels).map(([k,v])=>'<p><strong>'+esc(v)+'</strong>: '+esc(String(terms[k]??'—'))+'</p>').join('')+'</article>'+legalPanel+rightsPanel+docsPanel+lifecyclePanel+activationPanel+await obligationsPanel(env.CMS_DB,c,user)+ '<p><a href="/admin/finance">داشبورد مالی سراسری</a></p>'+await financePanel(env.CMS_DB,c,user)+await revenuePanel(env.CMS_DB,c,user)+await commissionPanel(env.CMS_DB,c,user),200,{},user,'contracts');
    }
    if(path==='/admin/offers'){
      const id=url.searchParams.get('id')||'';
