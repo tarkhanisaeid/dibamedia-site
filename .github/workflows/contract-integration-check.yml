@@ -1,0 +1,17 @@
+name: Contract integration checks
+on:
+  push:
+    branches: [feature/contract-integration]
+  pull_request:
+    branches: [main]
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          for f in src/*.js; do node --check "$f" || exit 1; done
+          node --test tests/*.test.mjs
