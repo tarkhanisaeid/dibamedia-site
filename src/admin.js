@@ -1,3 +1,5 @@
+import {createObligation,transitionObligation} from './contract-obligations.js';
+import {obligationsPanel} from './contract-obligations-view.js';
 import {activateContractRights} from './contract-rights.js';
 import {transitionContract,contractTransitions} from './contract-lifecycle.js';
 import {addContractDocument,listContractDocuments,documentKinds} from './contract-documents.js';
@@ -108,6 +110,15 @@ export async function admin(request,env){
        if(data.confirm_rights!=='yes')return page('<h1>تأیید شرایط واگذاری الزامی است</h1>',400,{},user);
        const result=await activateContractRights(env.CMS_DB,data.contract_id,user);
        return result.activated>0?redirect('/admin/contract-source?id='+encodeURIComponent(data.contract_id)):page('<h1>حقوق جدید فعال نشد</h1><p>وضعیت قرارداد، حقوق قبلاً فعال‌شده یا تداخل حقوق را بررسی کنید.</p>',409,{},user);
+     }
+     if(path==='/admin/contracts/obligations/add'||path==='/admin/contracts/obligations/transition'){
+       const data=await form(request,64000);
+       if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
+       const adding=path.endsWith('/add');
+       const result=adding?await createObligation(env.CMS_DB,data,user):await transitionObligation(env.CMS_DB,data,user);
+       if(!result.saved)return page('<h1>ثبت تعهد امکان‌پذیر نیست یا نسخه تغییر کرده است</h1>',409,{},user);
+       const id=adding?data.contract_id:(await env.CMS_DB.prepare('SELECT contract_id FROM crm_contract_obligations WHERE id=?').bind(data.id).first())?.contract_id;
+       return redirect('/admin/contract-source?id='+encodeURIComponent(id));
      }
      if(path==='/admin/contracts/transition'){
        const data=await form(request,32000);
@@ -262,7 +273,7 @@ export async function admin(request,env){
      const rightsPanel='<article><h2>حقوق مرتبط با پیشنهاد</h2><p>نمایش وضعیت فعلی حقوق؛ ثبت قرارداد به معنی فعال‌سازی نیست.</p>'+rights.map(g=>'<p>'+esc(g.title_fa||g.title_en)+' · '+esc(g.right_type)+' · '+esc(g.territory)+' · '+esc(g.exclusivity)+' · '+esc(g.starts_on)+' تا '+esc(g.ends_on)+' · '+esc(g.status)+'</p>').join('')+(rights.length?'':'<p>حقوق مرتبط ثبت نشده است.</p>')+'</article>';
 
      const labels={title:'عنوان',offer_type:'نوع معامله',amount_minor:'مبلغ (واحد خرد)',currency:'ارز',territory:'قلمرو',rights_scope:'حقوق',exclusivity:'انحصار',term_months:'مدت (ماه)',royalty_bps:'حق امتیاز (واحد پایه)',payment_terms:'شرایط پرداخت',valid_until:'اعتبار پیشنهاد'};
-     return page('<h1>'+esc(c.title)+'</h1><p>وضعیت: '+esc(c.stage)+'</p><p><a href="/admin/offers?id='+esc(c.opportunity_id)+'">بازگشت به پیشنهادها</a></p><article><h2>شرایط اولیه توافق</h2>'+Object.entries(labels).map(([k,v])=>'<p><strong>'+esc(v)+'</strong>: '+esc(String(terms[k]??'—'))+'</p>').join('')+'</article>'+legalPanel+rightsPanel+docsPanel+lifecyclePanel+activationPanel,200,{},user,'contracts');
+     return page('<h1>'+esc(c.title)+'</h1><p>وضعیت: '+esc(c.stage)+'</p><p><a href="/admin/offers?id='+esc(c.opportunity_id)+'">بازگشت به پیشنهادها</a></p><article><h2>شرایط اولیه توافق</h2>'+Object.entries(labels).map(([k,v])=>'<p><strong>'+esc(v)+'</strong>: '+esc(String(terms[k]??'—'))+'</p>').join('')+'</article>'+legalPanel+rightsPanel+docsPanel+lifecyclePanel+activationPanel+await obligationsPanel(env.CMS_DB,c,user),200,{},user,'contracts');
    }
    if(path==='/admin/offers'){
      const id=url.searchParams.get('id')||'';
