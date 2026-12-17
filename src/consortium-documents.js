@@ -16,8 +16,8 @@ export async function publishDocument(db,d,a){
  ]);return {saved:r[1].meta.changes===1};
 }
 export async function publicDocuments(db,locale){
- const rows=(await db.prepare("SELECT title,body,file_url,version,published_at FROM consortium_documents WHERE locale=? AND status='published' ORDER BY category").bind(locale).all()).results;
- return rows.map(r=>'<article class="feature"><h2>'+esc(r.title)+'</h2><p>'+ (locale==='fa'?'نسخه ':'Version ')+r.version+' · '+esc(r.published_at)+'</p><details><summary>'+(locale==='fa'?'مطالعه سند':'Read document')+'</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(r.body)+'</p></details>'+(r.file_url?'<a href="'+esc(r.file_url)+'" rel="noopener noreferrer" target="_blank">'+(locale==='fa'?'فایل سند':'Document file')+'</a>':'')+'</article>').join('');
+ const rows=(await db.prepare("SELECT category,title,body,file_url,version,published_at FROM consortium_documents WHERE locale=? AND status='published' ORDER BY category").bind(locale).all()).results;
+ return rows.map(r=>'<article class="feature document-card" data-category="'+esc(r.category)+'"><p class="document-category">'+esc(locale==='fa'?categories[r.category]:({charter:'Charter',membership:'Membership',cooperation:'Cooperation',rights:'Rights and obligations',forms:'Forms',other:'Other'})[r.category])+'</p><h2>'+esc(r.title)+'</h2><p>'+ (locale==='fa'?'نسخه ':'Version ')+r.version+' · '+esc(r.published_at)+'</p><details><summary>'+(locale==='fa'?'مطالعه سند':'Read document')+'</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(r.body)+'</p></details>'+(r.file_url?'<a href="'+esc(r.file_url)+'" rel="noopener noreferrer" target="_blank">'+(locale==='fa'?'فایل سند':'Document file')+'</a>':'')+'</article>').join('');
 }
 export async function documentAdmin(db,a){
  if(a?.role!=='admin')throw new TypeError('Invalid access');
