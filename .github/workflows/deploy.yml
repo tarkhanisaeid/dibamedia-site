@@ -44,6 +44,10 @@ jobs:
           npx --yes wrangler@4 d1 execute dibamedia-cms --remote --file=migrations/consortium-documents.sql
           npx --yes wrangler@4 d1 execute dibamedia-cms --remote --file=migrations/home-showcase.sql
 
+      - name: Import consortium document drafts
+        if: steps.creds.outputs.ready == 'true' && github.ref == 'refs/heads/main'
+        run: npx --yes wrangler@4 d1 execute dibamedia-cms --remote --file=migrations/consortium-document-drafts-1405.sql
+
       - name: Deploy static assets
         if: steps.creds.outputs.ready == 'true' && github.ref == 'refs/heads/main'
         run: npx --yes wrangler@4 deploy
