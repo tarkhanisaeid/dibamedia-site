@@ -9,7 +9,7 @@ export async function saveDocument(db,d,a){
  const r=await db.prepare("INSERT INTO consortium_documents(id,category,locale,title,body,file_url,version,actor) SELECT ?,?,?,?,?,?,COALESCE(MAX(version),0)+1,? FROM consortium_documents WHERE category=? AND locale=?").bind(crypto.randomUUID(),d.category,d.locale,title,body,url,a.email,d.category,d.locale).run();return {saved:r.meta.changes===1};
 }
 export async function publishDocument(db,d,a){
- if(a?.role!=='admin'||!recordId(d.id)||d.confirm!=='yes')throw new TypeError('Invalid approval');
+ if(a?.role!=='admin'||!(recordId(d.id)||['strategy-1405-v1-other','strategy-1405-v1-membership','strategy-1405-v1-cooperation','strategy-1405-v1-rights'].includes(d.id))||d.confirm!=='yes')throw new TypeError('Invalid approval');
  const r=await db.batch([
  db.prepare("UPDATE consortium_documents SET status='withdrawn' WHERE status='published' AND EXISTS(SELECT 1 FROM consortium_documents n WHERE n.id=? AND n.status='draft' AND n.category=consortium_documents.category AND n.locale=consortium_documents.locale AND n.version>consortium_documents.version)").bind(d.id),
  db.prepare("UPDATE consortium_documents SET status='published',published_at=CURRENT_TIMESTAMP WHERE id=? AND status='draft' AND NOT EXISTS(SELECT 1 FROM consortium_documents n WHERE n.category=consortium_documents.category AND n.locale=consortium_documents.locale AND n.version>consortium_documents.version AND n.status IN ('published','withdrawn'))").bind(d.id)
