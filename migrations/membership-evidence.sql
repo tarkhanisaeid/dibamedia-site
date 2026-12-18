@@ -28,3 +28,12 @@ CREATE TABLE IF NOT EXISTS membership_evidence_access (
  actor TEXT NOT NULL,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS membership_evidence_reviews (
+ id TEXT PRIMARY KEY,
+ request_id TEXT NOT NULL REFERENCES membership_evidence_requests(id),
+ decision TEXT NOT NULL CHECK(decision IN ('accepted','rejected')),
+ note TEXT NOT NULL CHECK(length(note) BETWEEN 1 AND 2000),
+ actor TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
