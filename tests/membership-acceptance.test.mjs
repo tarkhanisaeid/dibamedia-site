@@ -1,0 +1,27 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {setup} from './d1-fixture.mjs';
+import {membershipRules,acceptMembershipRule} from '../src/membership-acceptance.js';
+test('membership acceptance excludes drafts, verifies identity and preserves historical versions',async()=>{
+ const {sql,db}=setup(),id=crypto.randomUUID(),email='test@example.invalid';
+ sql.prepare("INSERT INTO inquiries(id,locale,name,organization,email,asset,market,service,rights,description) VALUES(?,'fa','Test','Test',?,'game','both','partner','owner','Test description')").run(id,email);
+ sql.prepare("INSERT INTO membership_applications(inquiry_id,requested_type,legal_identity,representative,capabilities,status) VALUES(?,'network','Test','Test','Test','review')").run(id);
+ const first=crypto.randomUUID(),second=crypto.randomUUID();
+ const insert=sql.prepare("INSERT INTO consortium_documents(id,category,locale,title,body,version,status,actor) VALUES(?,'charter','fa','Test charter','Test body',?,?, 'admin@example.invalid')");
+ insert.run(first,1,'published');insert.run(second,2,'draft');
+ const accept=(documentId,version,other={})=>acceptMembershipRule(db,{id,email,documentId,version,confirm:'yes',...other});
+ assert.equal((await membershipRules(db,id,'en')).find(d=>d.id===first).locale,'fa');
+ assert.ok(!(await membershipRules(db,id,'fa')).some(d=>d.id===second));
+ assert.equal(await accept(second,2),false);
+ assert.equal(await accept(first,2),false);
+ assert.equal(await accept(first,1,{email:'wrong@example.invalid'}),false);
+ assert.equal(await accept(first,1),true);
+ assert.equal(await accept(first,1),false);
+ sql.prepare("UPDATE consortium_documents SET status='withdrawn' WHERE id=?").run(first);
+ sql.prepare("UPDATE consortium_documents SET status='published' WHERE id=?").run(second);
+ assert.equal(await accept(first,1),false);
+ assert.equal((await membershipRules(db,id,'fa')).find(d=>d.id===second).accepted,0);
+ assert.equal(await accept(second,2),true);
+ assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM membership_document_acceptances').get().n,2);
+ sql.close();
+});
