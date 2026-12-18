@@ -47,6 +47,7 @@ export async function tracking(request,env){
   const res=await db.batch([db.prepare("DELETE FROM tracking_rate WHERE day < date('now','-2 day')"),db.prepare("INSERT INTO tracking_rate(day,fingerprint,count) SELECT ?,?,1 WHERE COALESCE((SELECT SUM(count) FROM tracking_rate WHERE day=?),0)<2000 ON CONFLICT(day,fingerprint) DO UPDATE SET count=count+1 WHERE count<12").bind(day,fp,day)]);
   if(res[1].meta.changes!==1)return page(locale,429,'limited');
   const row=await db.prepare('SELECT i.status,i.updated_at,m.status AS membership_status,COALESCE((SELECT MAX(e.created_at) FROM membership_review_events e WHERE e.inquiry_id=i.id),m.created_at) AS membership_updated FROM inquiries i LEFT JOIN membership_applications m ON m.inquiry_id=i.id WHERE i.id=? AND lower(i.email)=?').bind(id,email).first();
+  if(!row)return page(locale,404,'missing');
   if(d.accept_rule!==undefined){
    if(upload||!validOrigin(request)||!row?.membership_status||d.accept_rule!=='yes'||!await acceptMembershipRule(db,{id,email,documentId:d.document_id,version:Number(d.document_version),confirm:d.accept_rule}))return page(locale,409,'invalid');
   }
