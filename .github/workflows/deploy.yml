@@ -52,6 +52,10 @@ jobs:
         if: steps.creds.outputs.ready == 'true' && github.ref == 'refs/heads/main'
         run: npx --yes wrangler@4 d1 execute dibamedia-cms --remote --file=migrations/membership-intake.sql
 
+      - name: Apply membership completion schema
+        if: steps.creds.outputs.ready == 'true' && github.ref == 'refs/heads/main'
+        run: npx --yes wrangler@4 d1 execute dibamedia-cms --remote --file=migrations/membership-completion.sql
+
       - name: Deploy static assets
         if: steps.creds.outputs.ready == 'true' && github.ref == 'refs/heads/main'
         run: npx --yes wrangler@4 deploy

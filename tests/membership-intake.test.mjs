@@ -46,5 +46,25 @@ test('membership submission and private tracking end to end',async()=>{
  assert.ok(html.includes('not membership activation'));
  assert.ok(!html.includes('PrivateReviewToken'));
  assert.equal((await tracking(post('/track?lang=en',{reference:result.id,email:'wrong@example.invalid'}),env)).status,404);
+ const {requestCompletion}=await import('../src/membership-completion.js');
+ assert.equal(await reviewMembership(db,{id:result.id,previous:'review',next:'needs_revision',note:'ConfidentialNote',confirm:'yes'},admin),true);
+ const requestData={id:result.id,message:'Please provide capacity <script>',confirm:'yes'};
+ await assert.rejects(requestCompletion(db,requestData,{role:'member',email:'member@example.invalid'}));
+ assert.equal(await requestCompletion(db,requestData,admin),true);
+ assert.equal(await requestCompletion(db,requestData,admin),false);
+ const requestId=sql.prepare('SELECT id FROM membership_completion_requests WHERE inquiry_id=?').get(result.id).id;
+ const credentials={reference:result.id,email:fields.email};
+ const view=await tracking(post('/track?lang=en',credentials),env);
+ const viewHtml=await view.text();
+ assert.ok(viewHtml.includes('Please provide capacity &lt;script&gt;'));
+ assert.ok(!viewHtml.includes('ConfidentialNote'));
+ const answer={...credentials,completion_id:requestId,response:'Our capacity <script>'};
+ assert.equal((await tracking(post('/track?lang=en',{...answer,email:'wrong@example.invalid'}),env)).status,404);
+ assert.equal((await tracking(post('/track?lang=en',answer),env)).status,200);
+ assert.equal(sql.prepare('SELECT status FROM membership_completion_requests WHERE id=?').get(requestId).status,'answered');
+ assert.equal((await tracking(post('/track?lang=en',answer),env)).status,400);
+ assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM membership_completion_responses').get().n,1);
+ assert.ok((await membershipAdmin(db,admin)).includes('Our capacity &lt;script&gt;'));
+
  sql.close();
 });
