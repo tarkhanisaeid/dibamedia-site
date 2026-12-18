@@ -1,4 +1,5 @@
 import {saveShowcase,setShowcaseStatus,showcaseAdmin} from './home-showcase.js';
+import {requestEvidence} from './membership-evidence.js';
 import {requestCompletion} from './membership-completion.js';
 import {membershipAdmin,reviewMembership} from './membership-intake.js';
 import {saveDocument,publishDocument,documentAdmin} from './consortium-documents.js';
@@ -130,6 +131,10 @@ export async function admin(request,env){
        const data=await form(request,10000);if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
        if(path.endsWith('/save'))await saveShowcase(env.CMS_DB,data,user);else await setShowcaseStatus(env.CMS_DB,data,user);
        return redirect('/admin/showcase');
+     }
+     if(path==='/admin/membership-applications/evidence'){
+       const data=await form(request,10000);if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
+       return await requestEvidence(env.CMS_DB,data,user)?redirect('/admin/membership-applications'):page('<h1>وضعیت پرونده تغییر کرده است</h1>',409,{},user);
      }
      if(path==='/admin/membership-applications/completion'){
        const data=await form(request,10000);if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
