@@ -1,5 +1,5 @@
 import {saveShowcase,setShowcaseStatus,showcaseAdmin} from './home-showcase.js';
-import {requestEvidence} from './membership-evidence.js';
+import {requestEvidence,issueEvidenceAccess} from './membership-evidence.js';
 import {requestCompletion} from './membership-completion.js';
 import {membershipAdmin,reviewMembership} from './membership-intake.js';
 import {saveDocument,publishDocument,documentAdmin} from './consortium-documents.js';
@@ -131,6 +131,12 @@ export async function admin(request,env){
        const data=await form(request,10000);if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
        if(path.endsWith('/save'))await saveShowcase(env.CMS_DB,data,user);else await setShowcaseStatus(env.CMS_DB,data,user);
        return redirect('/admin/showcase');
+     }
+     if(path==='/admin/membership-applications/evidence-access'){
+       const data=await form(request,10000);
+       if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
+       const key=await issueEvidenceAccess(env.CMS_DB,data,user);
+       return new Response(key?'<html lang="fa" dir="rtl"><meta charset="utf-8"><h1>کلید موقت بارگذاری</h1><p>کلید را فقط از مسیر امن به نماینده مجاز شرکت تحویل دهید. اعتبار ۲۴ ساعت.</p><pre dir="ltr">'+key+'</pre><a href="/admin/membership-applications">بازگشت</a></html>':'پرونده واجد شرایط نیست',{status:key?200:409,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'"}});
      }
      if(path==='/admin/membership-applications/evidence'){
        const data=await form(request,10000);if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
