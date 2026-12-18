@@ -1,9 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {reviewMembership,membershipAdmin} from '../src/membership-intake.js';
 import {setup} from './d1-fixture.mjs';
-test('membership intake schema is repeatable and linked to existing inquiries',()=>{
- const {sql}=setup();
+test('membership intake schema is repeatable and linked to existing inquiries',async()=>{
+ const {sql,db}=setup();
  const migration=readFileSync('migrations/membership-intake.sql','utf8');
  sql.exec(migration);sql.exec(migration);
  sql.exec("INSERT INTO inquiries(id,locale,name,organization,email,asset,market,service,rights,description) VALUES('sample','fa','Test','Test','test@example.invalid','game','both','partner','owner','Test description')");
@@ -13,5 +14,15 @@ test('membership intake schema is repeatable and linked to existing inquiries',(
  insert.run('sample','network','Test','Test','Test');
  assert.equal(sql.prepare("SELECT status FROM membership_applications WHERE inquiry_id='sample'").get().status,'submitted');
  assert.throws(()=>sql.exec("INSERT INTO membership_document_acceptances(inquiry_id,document_id,document_version) VALUES('sample','missing',1)"));
+ const admin={role:'admin',email:'admin@example.invalid',csrf:'test'};
+ const data={id:'sample',previous:'submitted',next:'review',note:'Review <script>',confirm:'yes'};
+ await assert.rejects(reviewMembership(db,data,{role:'member',email:'member@example.invalid'}));
+ await assert.rejects(reviewMembership(db,{...data,next:'approved'},admin));
+ assert.equal(await reviewMembership(db,data,admin),true);
+ assert.equal(await reviewMembership(db,data,admin),false);
+ assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM membership_review_events').get().n,1);
+ const html=await membershipAdmin(db,admin);
+ assert.ok(html.includes('Review &lt;script&gt;'));
+ assert.ok(!(await membershipAdmin(db,{role:'member'})).includes('test@example.invalid'));
  sql.close();
 });
