@@ -26,3 +26,25 @@ test('membership intake schema is repeatable and linked to existing inquiries',a
  assert.ok(!(await membershipAdmin(db,{role:'member'})).includes('test@example.invalid'));
  sql.close();
 });
+
+test('membership submission and private tracking end to end',async()=>{
+ const {sql,db}=setup();
+ const {submitInquiry}=await import('../src/operations.js');
+ const {tracking}=await import('../src/tracking.js');
+ const env={CMS_DB:db,CMS_ADMIN_KEY:'a'.repeat(64)};
+ const post=(path,data)=>new Request('https://example.invalid'+path,{method:'POST',headers:{Origin:'https://example.invalid','Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(data)});
+ const fields={locale:'en',name:'Test applicant',organization:'Test studio',email:'test@example.invalid',phone:'',asset:'game',market:'both',service:'partner',rights:'owner',description:'Test membership application',consent:'yes',membership_type:'network',legal_identity:'Test company',representative:'Test representative',capabilities:'Animation',contribution:''};
+ const result=await submitInquiry(post('/apply',fields),env);
+ assert.equal(result.ok,true);
+ assert.equal(sql.prepare('SELECT requested_type FROM membership_applications WHERE inquiry_id=?').get(result.id).requested_type,'network');
+ const admin={role:'admin',email:'admin@example.invalid'};
+ assert.equal(await reviewMembership(db,{id:result.id,previous:'submitted',next:'review',note:'PrivateReviewToken',confirm:'yes'},admin),true);
+ const response=await tracking(post('/track?lang=en',{reference:result.id,email:fields.email}),env);
+ assert.equal(response.status,200);
+ const html=await response.text();
+ assert.ok(html.includes('Under review'));
+ assert.ok(html.includes('not membership activation'));
+ assert.ok(!html.includes('PrivateReviewToken'));
+ assert.equal((await tracking(post('/track?lang=en',{reference:result.id,email:'wrong@example.invalid'}),env)).status,404);
+ sql.close();
+});
