@@ -1,5 +1,5 @@
 import {boundedForm,recordId,stages} from './operations.js';
-import {configured} from './auth.js';
+import {configured,validOrigin} from './auth.js';
 import {publicCss} from './public-style.js';
 import {esc} from './media.js';
 const membershipStages={fa:{submitted:'ثبت‌شده',review:'در حال بررسی',needs_revision:'نیازمند تکمیل اطلاعات',approved:'پرونده تأیید شده؛ عضویت هنوز فعال نیست',declined:'درخواست رد شده'},en:{submitted:'Submitted',review:'Under review',needs_revision:'Additional information required',approved:'Application approved; membership not yet active',declined:'Application declined'}};
@@ -11,7 +11,7 @@ const copy={
 const headers={'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex,nofollow','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"};
 function page(locale,status=200,message='',row=null){
  const t=copy[locale],l=locale==='fa';
- return new Response('<!doctype html><html lang="'+locale+'" dir="'+(l?'rtl':'ltr')+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>'+t.title+' | Diba Media</title><style>'+publicCss+'</style></head><body><main class="result-page"><a class="brand" href="'+(l?'/':'/en/')+'"><img src="/assets/img/mark.png" alt=""><span><strong>'+(l?'دیبامدیا':'Diba Media')+'</strong></span></a><div style="height:24px"></div><h1>'+t.title+'</h1><p>'+t.intro+'</p>'+(row?'<div class="join-card" role="status" style="margin:18px 0"><h2>'+t.stage+': '+esc(row.membership_status?membershipStages[locale][row.membership_status]:(l?stages:enStages)[row.status])+'</h2><p>'+t.updated+': <time>'+esc((row.membership_updated||row.updated_at).slice(0,10))+'</time></p><p>'+(row.membership_status?(l?'این وضعیت پرونده عضویت است و به معنای فعال‌سازی عضویت نیست.':'This is the membership application status, not membership activation.'):t.note)+'</p>'+(row.completion_message?'<h3>'+(l?'درخواست تکمیل اطلاعات دبیرخانه':'Additional information requested')+'</h3><p style="white-space:pre-wrap">'+esc(row.completion_message)+'</p>':'')+'</div>':message?'<p role="alert">'+esc(t[message])+'</p>':'')+'<form class="join-card" method="post" action="/track?lang='+locale+'"><div class="field"><label for="reference">'+t.id+'</label><input name="reference" id="reference" type="text" dir="ltr" maxlength="36" required autocomplete="off" spellcheck="false"></div><div class="field"><label for="email">'+t.email+'</label><input name="email" id="email" type="email" dir="ltr" maxlength="254" required autocomplete="email"></div><button class="btn" type="submit">'+t.submit+'</button></form><p><a href="'+(l?'/':'/en/')+'">'+t.back+'</a></p></main></body></html>',{status,headers});
+ return new Response('<!doctype html><html lang="'+locale+'" dir="'+(l?'rtl':'ltr')+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>'+t.title+' | Diba Media</title><style>'+publicCss+'</style></head><body><main class="result-page"><a class="brand" href="'+(l?'/':'/en/')+'"><img src="/assets/img/mark.png" alt=""><span><strong>'+(l?'دیبامدیا':'Diba Media')+'</strong></span></a><div style="height:24px"></div><h1>'+t.title+'</h1><p>'+t.intro+'</p>'+(row?'<div class="join-card" role="status" style="margin:18px 0"><h2>'+t.stage+': '+esc(row.membership_status?membershipStages[locale][row.membership_status]:(l?stages:enStages)[row.status])+'</h2><p>'+t.updated+': <time>'+esc((row.membership_updated||row.updated_at).slice(0,10))+'</time></p><p>'+(row.membership_status?(l?'این وضعیت پرونده عضویت است و به معنای فعال‌سازی عضویت نیست.':'This is the membership application status, not membership activation.'):t.note)+'</p>'+(row.completion_message?'<h3>'+(l?'درخواست تکمیل اطلاعات دبیرخانه':'Additional information requested')+'</h3><p style="white-space:pre-wrap">'+esc(row.completion_message)+'</p><form method="post" action="/track?lang='+locale+'"><input type="hidden" name="reference" value="'+esc(row.reference)+'"><input type="hidden" name="email" value="'+esc(row.email)+'"><input type="hidden" name="completion_id" value="'+esc(row.completion_id)+'"><label>'+(l?'پاسخ شما':'Your response')+'<textarea name="response" required maxlength="4000"></textarea></label><button class="btn" type="submit">'+(l?'ارسال پاسخ':'Send response')+'</button></form>':'')+(row.response_saved?'<p role="status">'+(l?'پاسخ شما ثبت شد.':'Your response has been saved.')+'</p>':'')+'</div>':message?'<p role="alert">'+esc(t[message])+'</p>':'')+'<form class="join-card" method="post" action="/track?lang='+locale+'"><div class="field"><label for="reference">'+t.id+'</label><input name="reference" id="reference" type="text" dir="ltr" maxlength="36" required autocomplete="off" spellcheck="false"></div><div class="field"><label for="email">'+t.email+'</label><input name="email" id="email" type="email" dir="ltr" maxlength="254" required autocomplete="email"></div><button class="btn" type="submit">'+t.submit+'</button></form><p><a href="'+(l?'/':'/en/')+'">'+t.back+'</a></p></main></body></html>',{status,headers});
 }
 async function digest(request,secret,day){
  const enc=new TextEncoder(),key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
@@ -22,7 +22,7 @@ export async function tracking(request,env){
  if(request.method==='GET')return page(locale);
  if(request.method!=='POST')return new Response('Method not allowed',{status:405,headers:{...headers,Allow:'GET, POST'}});
  try{
-  const d=await boundedForm(request,2048),id=d.reference?.trim().toLowerCase(),email=d.email?.trim().toLowerCase();
+  const d=await boundedForm(request,64000),id=d.reference?.trim().toLowerCase(),email=d.email?.trim().toLowerCase();
   if(!recordId(id)||!email||email.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(email))return page(locale,400,'invalid');
   if(!configured(env)||!env.CMS_DB)return page(locale,503,'unavailable');
   const db=env.CMS_DB,day=new Date().toISOString().slice(0,10),fp=await digest(request,env.CMS_ADMIN_KEY,day);
@@ -30,8 +30,16 @@ export async function tracking(request,env){
   if(res[1].meta.changes!==1)return page(locale,429,'limited');
   const row=await db.prepare('SELECT i.status,i.updated_at,m.status AS membership_status,COALESCE((SELECT MAX(e.created_at) FROM membership_review_events e WHERE e.inquiry_id=i.id),m.created_at) AS membership_updated FROM inquiries i LEFT JOIN membership_applications m ON m.inquiry_id=i.id WHERE i.id=? AND lower(i.email)=?').bind(id,email).first();
   if(row?.membership_status==='needs_revision'){
-   const completion=await db.prepare("SELECT message FROM membership_completion_requests WHERE inquiry_id=? AND status='open'").bind(id).first();
-   if(completion)row.completion_message=completion.message;
+   const completion=await db.prepare("SELECT id,message FROM membership_completion_requests WHERE inquiry_id=? AND status='open'").bind(id).first();
+   if(d.response!==undefined){
+    if(!validOrigin(request)||!completion||d.completion_id!==completion.id||typeof d.response!=='string'||!d.response.trim()||d.response.length>4000)return page(locale,400,'invalid');
+    const saved=await db.batch([
+     db.prepare("INSERT INTO membership_completion_responses(request_id,response) SELECT c.id,? FROM membership_completion_requests c JOIN membership_applications m ON m.inquiry_id=c.inquiry_id JOIN inquiries i ON i.id=m.inquiry_id WHERE c.id=? AND c.inquiry_id=? AND lower(i.email)=? AND c.status='open' AND m.status='needs_revision'").bind(d.response.trim(),completion.id,id,email),
+     db.prepare("UPDATE membership_completion_requests SET status='answered' WHERE id=? AND status='open' AND EXISTS(SELECT 1 FROM membership_completion_responses WHERE request_id=?)").bind(completion.id,completion.id)
+    ]);
+    if(saved[0].meta.changes!==1)return page(locale,409,'invalid');
+    row.response_saved=true;
+   }else if(completion){row.completion_message=completion.message;row.completion_id=completion.id;row.reference=id;row.email=email;}
   }
   return row?page(locale,200,'',row):page(locale,404,'missing');
  }catch(e){return page(locale,e instanceof TypeError?400:503,e instanceof TypeError?'invalid':'unavailable');}
