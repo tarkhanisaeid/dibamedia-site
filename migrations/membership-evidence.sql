@@ -37,3 +37,8 @@ CREATE TABLE IF NOT EXISTS membership_evidence_reviews (
  actor TEXT NOT NULL,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS membership_evidence_revisions (
+ request_id TEXT PRIMARY KEY REFERENCES membership_evidence_requests(id),
+ previous_request_id TEXT NOT NULL UNIQUE REFERENCES membership_evidence_requests(id)
+);
