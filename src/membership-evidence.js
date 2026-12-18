@@ -41,9 +41,13 @@ export async function issueEvidenceAccess(db,data,user){
 }
 
 export async function reviewEvidence(db,data,user){
- if(user.role!=='admin'||!user.email||!recordId(data.id)||!['accepted','rejected'].includes(data.next)||data.confirm!=='yes')throw new TypeError('Invalid review');
- const result=await db.prepare("UPDATE membership_evidence_requests SET status=? WHERE id=? AND status='submitted' AND EXISTS(SELECT 1 FROM membership_applications m WHERE m.inquiry_id=membership_evidence_requests.inquiry_id AND m.status IN ('review','needs_revision'))").bind(data.next,data.id).run();
- return result.meta.changes===1;
+ if(user.role!=='admin'||!user.email||!recordId(data.id)||!['accepted','rejected'].includes(data.next)||data.confirm!=='yes'||typeof data.note!=='string'||!data.note.trim()||data.note.length>2000)throw new TypeError('Invalid review');
+ const event=crypto.randomUUID();
+ const result=await db.batch([
+ db.prepare("INSERT INTO membership_evidence_reviews(id,request_id,decision,note,actor) SELECT ?,e.id,?,?,? FROM membership_evidence_requests e JOIN membership_applications m ON m.inquiry_id=e.inquiry_id WHERE e.id=? AND e.status='submitted' AND m.status IN ('review','needs_revision')").bind(event,data.next,data.note.trim(),user.email,data.id),
+ db.prepare("UPDATE membership_evidence_requests SET status=? WHERE id=? AND status='submitted' AND EXISTS(SELECT 1 FROM membership_evidence_reviews WHERE id=? AND request_id=?)").bind(data.next,data.id,event,data.id)
+ ]);
+ return result[1].meta.changes===1;
 }
 export async function downloadEvidence(db,id,user){
  if(user.role!=='admin'||!recordId(id))return new Response('Not found',{status:404});
