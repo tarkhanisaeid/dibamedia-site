@@ -1,4 +1,5 @@
 import {saveShowcase,setShowcaseStatus,showcaseAdmin} from './home-showcase.js';
+import {membershipAdmin} from './membership-intake.js';
 import {saveDocument,publishDocument,documentAdmin} from './consortium-documents.js';
 import {addAgentCommission,commissionPanel,salesMetrics} from './sales-commission.js';
 import {reviewLead,adminLeadPanel} from './sales-leads.js';
@@ -313,6 +314,7 @@ export async function admin(request,env){
    if(path.startsWith('/admin/media/file/')&&['GET','HEAD'].includes(method))return await serveMedia(env.CMS_DB,path.slice('/admin/media/file/'.length),true,method==='HEAD');
    if(method!=='GET')return page('<h1>روش نامعتبر</h1>',405,{Allow:'GET, POST'},user);
    if(path==='/admin/showcase')return page(await showcaseAdmin(env.CMS_DB,user),200,{},user,'showcase');
+   if(path==='/admin/membership-applications')return page(await membershipAdmin(env.CMS_DB,user),200,{},user,'membership-applications');
    if(path==='/admin/documents')return page(await documentAdmin(env.CMS_DB,user),200,{},user,'documents');
    if(path==='/admin/sales')return page(await salesView(env.CMS_DB,user)+await adminLeadPanel(env.CMS_DB,user)+await salesMetrics(env.CMS_DB,user),200,{},user,'sales');
    if(path==='/admin/revenue')return page(await revenueDashboard(env.CMS_DB,user),200,{},user,'revenue');
