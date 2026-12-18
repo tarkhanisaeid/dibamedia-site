@@ -20,3 +20,11 @@ CREATE TABLE IF NOT EXISTS membership_evidence_files (
 );
 CREATE INDEX IF NOT EXISTS membership_evidence_by_application ON membership_evidence_requests(inquiry_id,status);
 CREATE INDEX IF NOT EXISTS membership_evidence_by_request ON membership_evidence_files(request_id);
+
+CREATE TABLE IF NOT EXISTS membership_evidence_access (
+ inquiry_id TEXT PRIMARY KEY REFERENCES membership_applications(inquiry_id),
+ credential_hash TEXT NOT NULL CHECK(length(credential_hash)=64),
+ expires INTEGER NOT NULL,
+ actor TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
