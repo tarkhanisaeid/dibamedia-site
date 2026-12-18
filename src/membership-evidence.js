@@ -39,3 +39,17 @@ export async function issueEvidenceAccess(db,data,user){
  const result=await db.prepare("INSERT INTO membership_evidence_access(inquiry_id,credential_hash,expires,actor) SELECT inquiry_id,?,?,? FROM membership_applications WHERE inquiry_id=? AND status IN ('review','needs_revision') ON CONFLICT(inquiry_id) DO UPDATE SET credential_hash=excluded.credential_hash,expires=excluded.expires,actor=excluded.actor,created_at=CURRENT_TIMESTAMP").bind(await credentialHash(key),Math.floor(Date.now()/1000)+86400,user.email,data.id).run();
  return result.meta.changes===1?key:null;
 }
+
+export async function reviewEvidence(db,data,user){
+ if(user.role!=='admin'||!user.email||!recordId(data.id)||!['accepted','rejected'].includes(data.next)||data.confirm!=='yes')throw new TypeError('Invalid review');
+ const result=await db.prepare("UPDATE membership_evidence_requests SET status=? WHERE id=? AND status='submitted' AND EXISTS(SELECT 1 FROM membership_applications m WHERE m.inquiry_id=membership_evidence_requests.inquiry_id AND m.status IN ('review','needs_revision'))").bind(data.next,data.id).run();
+ return result.meta.changes===1;
+}
+export async function downloadEvidence(db,id,user){
+ if(user.role!=='admin'||!recordId(id))return new Response('Not found',{status:404});
+ const row=await db.prepare("SELECT content,mime_type FROM membership_evidence_files WHERE id=?").bind(id).first();
+ if(!row)return new Response('Not found',{status:404});
+ const ext={'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png'}[row.mime_type];
+ if(!ext)return new Response('Not found',{status:404});
+ return new Response(new Uint8Array(row.content),{headers:{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="evidence-'+id+'.'+ext+'"','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox",'Referrer-Policy':'no-referrer'}});
+}
