@@ -57,3 +57,13 @@ export async function downloadEvidence(db,id,user){
  if(!ext)return new Response('Not found',{status:404});
  return new Response(new Uint8Array(row.content),{headers:{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="evidence-'+id+'.'+ext+'"','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox",'Referrer-Policy':'no-referrer'}});
 }
+
+export async function requestEvidenceRevision(db,data,user){
+ if(user.role!=='admin'||!user.email||!recordId(data.id)||data.confirm!=='yes'||typeof data.instructions!=='string'||!data.instructions.trim()||data.instructions.length>2000)throw new TypeError('Invalid revision');
+ const id=crypto.randomUUID();
+ const result=await db.batch([
+ db.prepare("INSERT INTO membership_evidence_requests(id,inquiry_id,title,instructions,actor) SELECT ?,e.inquiry_id,e.title,?,? FROM membership_evidence_requests e JOIN membership_applications m ON m.inquiry_id=e.inquiry_id WHERE e.id=? AND e.status='rejected' AND m.status IN ('review','needs_revision') AND NOT EXISTS(SELECT 1 FROM membership_evidence_revisions v WHERE v.previous_request_id=e.id)").bind(id,data.instructions.trim(),user.email,data.id),
+ db.prepare("INSERT INTO membership_evidence_revisions(request_id,previous_request_id) SELECT id,? FROM membership_evidence_requests WHERE id=?").bind(data.id,id)
+ ]);
+ return result[0].meta.changes===1;
+}
