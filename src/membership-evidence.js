@@ -11,7 +11,9 @@ export function evidenceForm(row,user){
 }
 
 export async function saveEvidence(db,credentials,file){
- const {id,email,requestId}=credentials;
+ const {id,email,requestId,key}=credentials;
+ if(typeof key!=='string'||!/^[a-f0-9]{64}$/.test(key))throw new TypeError('Invalid access key');
+ const accessHash=await credentialHash(key);
  if(!recordId(id)||!recordId(requestId)||typeof email!=='string'||email.length>254||!file||typeof file.arrayBuffer!=='function'||file.size<1||file.size>524288)throw new TypeError('Invalid evidence');
  const bytes=new Uint8Array(await file.arrayBuffer());
  if(bytes.length!==file.size)throw new TypeError('Invalid file length');
@@ -22,8 +24,18 @@ export async function saveEvidence(db,credentials,file){
  const filename=String(file.name||'document').replace(/[^\p{L}\p{N}._ -]/gu,'_').slice(0,120)||'document';
  const fileId=crypto.randomUUID();
  const result=await db.batch([
- db.prepare("INSERT INTO membership_evidence_files(id,request_id,filename,mime_type,byte_size,sha256,content) SELECT ?,e.id,?,?,?,?,? FROM membership_evidence_requests e JOIN membership_applications m ON m.inquiry_id=e.inquiry_id JOIN inquiries i ON i.id=m.inquiry_id WHERE e.id=? AND e.inquiry_id=? AND lower(i.email)=? AND e.status='open' AND m.status IN ('review','needs_revision')").bind(fileId,filename,mime,bytes.length,hash,bytes.buffer,requestId,id,email.trim().toLowerCase()),
+ db.prepare("INSERT INTO membership_evidence_files(id,request_id,filename,mime_type,byte_size,sha256,content) SELECT ?,e.id,?,?,?,?,? FROM membership_evidence_requests e JOIN membership_applications m ON m.inquiry_id=e.inquiry_id JOIN inquiries i ON i.id=m.inquiry_id WHERE e.id=? AND e.inquiry_id=? AND lower(i.email)=? AND e.status='open' AND m.status IN ('review','needs_revision') AND EXISTS(SELECT 1 FROM membership_evidence_access a WHERE a.inquiry_id=e.inquiry_id AND a.credential_hash=? AND a.expires>?)").bind(fileId,filename,mime,bytes.length,hash,bytes.buffer,requestId,id,email.trim().toLowerCase(),accessHash,Math.floor(Date.now()/1000)),
  db.prepare("UPDATE membership_evidence_requests SET status='submitted' WHERE id=? AND status='open' AND EXISTS(SELECT 1 FROM membership_evidence_files WHERE id=? AND request_id=?)").bind(requestId,fileId,requestId)
  ]);
  return result[0].meta.changes===1;
+}
+
+async function credentialHash(key){
+ return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('evidence:'+key))),b=>b.toString(16).padStart(2,'0')).join('');
+}
+export async function issueEvidenceAccess(db,data,user){
+ if(user.role!=='admin'||!user.email||!recordId(data.id)||data.confirm!=='yes')throw new TypeError('Invalid access request');
+ const key=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
+ const result=await db.prepare("INSERT INTO membership_evidence_access(inquiry_id,credential_hash,expires,actor) SELECT inquiry_id,?,?,? FROM membership_applications WHERE inquiry_id=? AND status IN ('review','needs_revision') ON CONFLICT(inquiry_id) DO UPDATE SET credential_hash=excluded.credential_hash,expires=excluded.expires,actor=excluded.actor,created_at=CURRENT_TIMESTAMP").bind(await credentialHash(key),Math.floor(Date.now()/1000)+86400,user.email,data.id).run();
+ return result.meta.changes===1?key:null;
 }
