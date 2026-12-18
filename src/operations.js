@@ -32,6 +32,10 @@ export async function submitInquiry(request,env){
  if(data.website)return {ok:false,status:400,locale};
  if(data.consent!=='yes'||!valid(markets,data.market)||!valid(assets,data.asset)||!valid(services,data.service)||!valid(rights,data.rights))throw new TypeError('Missing consent or category');
  const name=keyText(data,'name',120,2),organization=keyText(data,'organization',160),email=keyText(data,'email',254,3),phone=keyText(data,'phone',40),descriptionRaw=keyText(data,'description',3500,12);
+ const membership=data.membership_type!==undefined;
+ const membershipType=membership?keyText(data,'membership_type',20,1):'';
+ if(membership&&!['network','project','governance'].includes(membershipType))throw new TypeError('Invalid membership type');
+ const membershipFields=membership?['legal_identity','representative','capabilities','contribution'].map((k,i)=>keyText(data,k,i===2?2000:500,i===3?0:1)):[];
  const visitor=data.visitor||'general';
  const roles={owner:'صاحب اثر',project:'صاحب پروژه',investor:'سرمایه‌گذار',manufacturer:'تولیدکننده',buyer:'خریدار محتوا',brand:'برند یا سفارش‌دهنده',partner:'شریک تجاری',institution:'نهاد',expert:'متخصص',general:'عمومی'};
  if(!valid(roles,visitor))throw new TypeError('Invalid visitor');
@@ -45,7 +49,8 @@ export async function submitInquiry(request,env){
  db.prepare("DELETE FROM inquiry_rate WHERE day < date('now','-2 day')"),
  db.prepare("INSERT INTO inquiries(id,locale,name,organization,email,phone,asset,market,service,rights,description) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE COALESCE((SELECT count FROM inquiry_rate WHERE day=? AND fingerprint=?),0)<5 AND COALESCE((SELECT SUM(count) FROM inquiry_rate WHERE day=?),0)<200").bind(id,locale,name,organization,email,phone,data.asset,data.market,data.service,data.rights,description,day,digest,day),
  db.prepare("INSERT INTO inquiry_rate(day,fingerprint,count) SELECT ?,?,1 WHERE EXISTS(SELECT 1 FROM inquiries WHERE id=?) ON CONFLICT(day,fingerprint) DO UPDATE SET count=count+1").bind(day,digest,id),
- db.prepare("INSERT INTO inquiry_events(inquiry_id,status,actor) SELECT id,'new','website' FROM inquiries WHERE id=?").bind(id)
+ db.prepare("INSERT INTO inquiry_events(inquiry_id,status,actor) SELECT id,'new','website' FROM inquiries WHERE id=?").bind(id),
+ ...(membership?[db.prepare("INSERT INTO membership_applications(inquiry_id,requested_type,legal_identity,representative,capabilities,contribution) SELECT id,?,?,?,?,? FROM inquiries WHERE id=?").bind(membershipType,...membershipFields,id)]:[])
  ]);
  return result[1].meta.changes===1?{ok:true,status:201,locale,id}:{ok:false,status:429,locale};
 }
