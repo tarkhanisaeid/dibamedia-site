@@ -63,7 +63,7 @@ export async function tracking(request,env){
   }
   if(d.response!==undefined&&row?.membership_status!=='needs_revision')return page(locale,409,'invalid');
   if(row?.membership_status){
-   const {results}=await db.prepare("SELECT id,title,instructions,status FROM membership_evidence_requests WHERE inquiry_id=? AND status<>'withdrawn' ORDER BY created_at DESC LIMIT 50").bind(id).all();
+   const {results}=await db.prepare("SELECT e.id,e.title,e.instructions,e.status FROM membership_evidence_requests e WHERE e.inquiry_id=? AND e.status<>'withdrawn' AND NOT EXISTS(SELECT 1 FROM membership_evidence_revisions v WHERE v.previous_request_id=e.id) ORDER BY created_at DESC LIMIT 50").bind(id).all();
    row.evidence=results;row.reference=id;row.email=email;
   }
   return row?page(locale,200,'',row):page(locale,404,'missing');
