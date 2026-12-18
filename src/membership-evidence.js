@@ -7,7 +7,7 @@ export async function requestEvidence(db,data,user){
 }
 export function evidenceForm(row,user){
  if(!['review','needs_revision'].includes(row.status))return '';
- return '<form method="post" action="/admin/membership-applications/evidence"><input type="hidden" name="csrf" value="'+esc(user.csrf)+'"><input type="hidden" name="id" value="'+esc(row.inquiry_id)+'"><label>عنوان مدرک مورد نیاز<input name="title" required maxlength="180"></label><label>راهنمای ارائه مدرک<textarea name="instructions" maxlength="2000"></textarea></label><label><input type="checkbox" name="confirm" value="yes" required>تأیید درخواست مدرک</label><button>ثبت درخواست مدرک</button></form>';
+ return '<form method="post" action="/admin/membership-applications/evidence-access"><input type="hidden" name="csrf" value="'+esc(user.csrf)+'"><input type="hidden" name="id" value="'+esc(row.inquiry_id)+'"><label><input type="checkbox" name="confirm" value="yes" required>صدور کلید جدید و ابطال کلید قبلی</label><button>صدور کلید موقت مدارک</button></form>'+'<form method="post" action="/admin/membership-applications/evidence"><input type="hidden" name="csrf" value="'+esc(user.csrf)+'"><input type="hidden" name="id" value="'+esc(row.inquiry_id)+'"><label>عنوان مدرک مورد نیاز<input name="title" required maxlength="180"></label><label>راهنمای ارائه مدرک<textarea name="instructions" maxlength="2000"></textarea></label><label><input type="checkbox" name="confirm" value="yes" required>تأیید درخواست مدرک</label><button>ثبت درخواست مدرک</button></form>';
 }
 
 export async function saveEvidence(db,credentials,file){
