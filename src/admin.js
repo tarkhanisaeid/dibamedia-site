@@ -1,5 +1,5 @@
 import {saveShowcase,setShowcaseStatus,showcaseAdmin} from './home-showcase.js';
-import {requestEvidence,issueEvidenceAccess} from './membership-evidence.js';
+import {requestEvidence,issueEvidenceAccess,reviewEvidence,downloadEvidence} from './membership-evidence.js';
 import {requestCompletion} from './membership-completion.js';
 import {membershipAdmin,reviewMembership} from './membership-intake.js';
 import {saveDocument,publishDocument,documentAdmin} from './consortium-documents.js';
@@ -131,6 +131,11 @@ export async function admin(request,env){
        const data=await form(request,10000);if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
        if(path.endsWith('/save'))await saveShowcase(env.CMS_DB,data,user);else await setShowcaseStatus(env.CMS_DB,data,user);
        return redirect('/admin/showcase');
+     }
+     if(path==='/admin/membership-applications/evidence-review'){
+       const data=await form(request,10000);
+       if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
+       return await reviewEvidence(env.CMS_DB,data,user)?redirect('/admin/membership-applications'):page('<h1>وضعیت مدرک تغییر کرده است</h1>',409,{},user);
      }
      if(path==='/admin/membership-applications/evidence-access'){
        const data=await form(request,10000);
@@ -333,6 +338,7 @@ export async function admin(request,env){
    }
    if(path.startsWith('/admin/media/file/')&&['GET','HEAD'].includes(method))return await serveMedia(env.CMS_DB,path.slice('/admin/media/file/'.length),true,method==='HEAD');
    if(method!=='GET')return page('<h1>روش نامعتبر</h1>',405,{Allow:'GET, POST'},user);
+   if(path.startsWith('/admin/membership-applications/evidence-file/'))return await downloadEvidence(env.CMS_DB,path.slice('/admin/membership-applications/evidence-file/'.length),user);
    if(path==='/admin/showcase')return page(await showcaseAdmin(env.CMS_DB,user),200,{},user,'showcase');
    if(path==='/admin/membership-applications')return page(await membershipAdmin(env.CMS_DB,user),200,{},user,'membership-applications');
    if(path==='/admin/documents')return page(await documentAdmin(env.CMS_DB,user),200,{},user,'documents');
