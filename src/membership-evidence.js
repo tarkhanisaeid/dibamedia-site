@@ -9,3 +9,21 @@ export function evidenceForm(row,user){
  if(!['review','needs_revision'].includes(row.status))return '';
  return '<form method="post" action="/admin/membership-applications/evidence"><input type="hidden" name="csrf" value="'+esc(user.csrf)+'"><input type="hidden" name="id" value="'+esc(row.inquiry_id)+'"><label>عنوان مدرک مورد نیاز<input name="title" required maxlength="180"></label><label>راهنمای ارائه مدرک<textarea name="instructions" maxlength="2000"></textarea></label><label><input type="checkbox" name="confirm" value="yes" required>تأیید درخواست مدرک</label><button>ثبت درخواست مدرک</button></form>';
 }
+
+export async function saveEvidence(db,credentials,file){
+ const {id,email,requestId}=credentials;
+ if(!recordId(id)||!recordId(requestId)||typeof email!=='string'||email.length>254||!file||typeof file.arrayBuffer!=='function'||file.size<1||file.size>524288)throw new TypeError('Invalid evidence');
+ const bytes=new Uint8Array(await file.arrayBuffer());
+ if(bytes.length!==file.size)throw new TypeError('Invalid file length');
+ const starts=(signature)=>signature.every((v,i)=>bytes[i]===v);
+ const mime=starts([37,80,68,70,45])?'application/pdf':starts([255,216,255])?'image/jpeg':starts([137,80,78,71,13,10,26,10])?'image/png':'';
+ if(!mime||mime!==file.type)throw new TypeError('Unsupported file');
+ const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+ const filename=String(file.name||'document').replace(/[^\p{L}\p{N}._ -]/gu,'_').slice(0,120)||'document';
+ const fileId=crypto.randomUUID();
+ const result=await db.batch([
+ db.prepare("INSERT INTO membership_evidence_files(id,request_id,filename,mime_type,byte_size,sha256,content) SELECT ?,e.id,?,?,?,?,? FROM membership_evidence_requests e JOIN membership_applications m ON m.inquiry_id=e.inquiry_id JOIN inquiries i ON i.id=m.inquiry_id WHERE e.id=? AND e.inquiry_id=? AND lower(i.email)=? AND e.status='open' AND m.status IN ('review','needs_revision')").bind(fileId,filename,mime,bytes.length,hash,bytes.buffer,requestId,id,email.trim().toLowerCase()),
+ db.prepare("UPDATE membership_evidence_requests SET status='submitted' WHERE id=? AND status='open' AND EXISTS(SELECT 1 FROM membership_evidence_files WHERE id=? AND request_id=?)").bind(requestId,fileId,requestId)
+ ]);
+ return result[0].meta.changes===1;
+}
