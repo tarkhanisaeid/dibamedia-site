@@ -13,6 +13,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - run: node --test tests/admin-readonly-audit.test.mjs
       - run: npm install --no-save playwright
       - run: npx playwright install --with-deps chromium
       - run: node tests/production-audit.mjs
