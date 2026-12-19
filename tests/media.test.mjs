@@ -91,3 +91,18 @@ test('visitor editorial draft, image, publication, locale isolation and restore'
  assert.equal((await post('/admin/restore',{locale:'fa',section,revision:'4',targetRevision:'2',csrf},cookie)).status,303);
  assert.match(await (await get(preview,cookie)).text(),/عنوان &lt;اختصاصی&gt;/);
 });
+
+test('identical upload reuses existing image and reports capacity',async()=>{
+ const {sql,call,cookie,upload}=await setupFlow();
+ assert.equal((await upload()).status,303);
+ const original=sql.prepare('SELECT * FROM media').get();
+ const again=await upload();
+ assert.equal(again.status,303);
+ assert.match(again.headers.get('Location'),/uploaded=duplicate/);
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM media').get().n,1);
+ assert.deepEqual(sql.prepare('SELECT * FROM media').get(),original);
+ const html=await (await call('/admin/media?uploaded=duplicate',{headers:{Cookie:cookie}})).text();
+ assert.match(html,/قبلاً بارگذاری شده/);
+ assert.match(html,/فضای باقی‌مانده/);
+ assert.match(html,/159/);
+});
