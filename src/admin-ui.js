@@ -1,7 +1,7 @@
 import {esc} from './media.js';
 import {sectionSchema} from './content-schema.js';
 import {imageSlots} from './media-slots.js';
-export const uiHeaders={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self' blob:; font-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",'Referrer-Policy':'same-origin','X-Robots-Tag':'noindex, nofollow'};
+export const uiHeaders={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self' blob:; font-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",'Referrer-Policy':'same-origin','X-Robots-Tag':'noindex, nofollow'};
 const css=`
 @font-face{font-family:Vazir;src:url('/assets/fonts/Vazirmatn-arabic.woff2') format('woff2');font-weight:300 800;unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF,U+200C-200E,U+2010-2011;font-display:swap}
 @font-face{font-family:Vazir;src:url('/assets/fonts/Vazirmatn-latin.woff2') format('woff2');font-weight:300 800;font-display:swap}
@@ -48,5 +48,29 @@ document.addEventListener('submit',async e=>{
   throw Error('limit');
  }catch{status.textContent='بهینه‌سازی خودکار انجام نشد. نسخه WebP یا JPEG کوچک‌تر از ۱ مگابایت انتخاب کنید.';}
  finally{bitmap?.close();button.disabled=false;}
+});
+
+document.addEventListener('submit',async e=>{
+ const form=e.target.closest('form[data-batch-media]');if(!form)return;
+ e.preventDefault();const button=form.querySelector('button'),input=form.elements.images,status=form.querySelector('[data-batch-status]'),results=form.querySelector('[data-batch-results]');
+ if(button.disabled)return;
+ const files=Array.from(input.files);if(!files.length||files.length>30){status.textContent='حداکثر ۳۰ تصویر انتخاب کنید.';return;}
+ button.disabled=true;input.disabled=true;results.replaceChildren();let ok=0,duplicates=0,failed=0;
+ try{for(const [i,file] of files.entries()){
+ status.textContent=(i+1)+' / '+files.length;const li=document.createElement('li');results.append(li);let bitmap;
+ try{
+ if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>25000000||!file.size)throw Error('format');
+ let image=file;
+ if(file.size>1000000){bitmap=await createImageBitmap(file);const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');let scale=Math.min(1,1800/Math.max(bitmap.width,bitmap.height));image=null;
+ for(let a=0;a<5;a++){canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',0.84-a*0.09));if(blob&&blob.type==='image/webp'&&blob.size<=1000000){image=new File([blob],file.name+'.webp',{type:'image/webp'});break;}scale*=0.78;}
+ if(!image)throw Error('limit');}
+ const data=new FormData();for(const key of ['csrf','alt_fa','alt_en'])data.set(key,form.elements[key].value);data.set('image',image);
+ const response=await fetch(form.action,{method:'POST',body:data,credentials:'same-origin'});const url=new URL(response.url);
+ if(!response.ok||url.pathname!=='/admin/media')throw Error('upload');
+ if(url.searchParams.get('uploaded')==='duplicate'){duplicates++;li.textContent=file.name+' — تکراری';}
+ else if(url.searchParams.get('uploaded')==='1'){ok++;li.textContent=file.name+' — ذخیره شد';}
+ else throw Error('upload');
+ }catch{failed++;li.textContent=file.name+' — ناموفق؛ ظرفیت، نوع فایل یا ورود مدیر را بررسی کنید.';}finally{bitmap?.close();}
+ }}finally{button.disabled=false;input.disabled=false;status.textContent='ذخیره: '+ok+' | تکراری: '+duplicates+' | ناموفق: '+failed+' — برای مشاهده کتابخانه صفحه را تازه کنید.';}
 });
 `;
