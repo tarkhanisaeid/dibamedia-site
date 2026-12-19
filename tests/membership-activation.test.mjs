@@ -16,8 +16,10 @@ test('explicit membership activation and audited lifecycle',async()=>{
  assert.equal(await activateMembership(db,data,admin),true);
  assert.equal(await activateMembership(db,data,admin),false);
  const e=sql.prepare('SELECT * FROM membership_enrollments').get();
+ sql.prepare("INSERT INTO portal_accounts(partner_id,credential_hash,session_hash,expires) VALUES(?,?,?,?)").run(partner,'a'.repeat(64),'b'.repeat(64),9999999999);
  const change={id:e.id,previous:'active',next:'suspended',revision:'1',note:'Review <script>',confirm:'yes'};
  assert.equal(await changeEnrollment(db,change,admin),true);
+ assert.equal(sql.prepare('SELECT session_hash FROM portal_accounts WHERE partner_id=?').get(partner).session_hash,null);
  assert.equal(await changeEnrollment(db,change,admin),false);
  assert.equal(await changeEnrollment(db,{...change,previous:'suspended',next:'active',revision:'2'},admin),true);
  assert.equal(await changeEnrollment(db,{...change,next:'ended',revision:'3'},admin),true);
