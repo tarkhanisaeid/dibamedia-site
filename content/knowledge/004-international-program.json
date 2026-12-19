@@ -1,0 +1,29 @@
+{
+  "id": "004",
+  "source": "برنامه صنایع خلاق محتوا محور آی هیت ایران3.pdf",
+  "status": "draft",
+  "public": {
+    "fa": "توانمندسازی، برندینگ، شبکه‌سازی و توسعه بازار؛ بررسی همکاری با چین، روسیه، غرب آسیا و آسیای مرکزی و جنوبی.",
+    "en": "Capacity building, promotion, networking and market development, exploring partnerships in China, Russia, West Asia, Central and South Asia."
+  },
+  "historicalEvents": [
+    "World Content Market",
+    "SIFF",
+    "MIPCOM",
+    "ATF",
+    "EFM"
+  ],
+  "proposal": "Annual bilingual Silk Road creative industries catalog",
+  "exclude": [
+    "old dates",
+    "unverified attendance",
+    "IHIT financial commitments",
+    "government funding guarantees"
+  ],
+  "target": [
+    "about",
+    "services",
+    "activity",
+    "opportunities"
+  ]
+}
