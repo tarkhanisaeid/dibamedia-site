@@ -1,0 +1,180 @@
+{
+  "id": "002",
+  "source": "برنامه های 1401-1402.pdf",
+  "pages": 41,
+  "period": "1401–1402",
+  "status": "draft",
+  "historical": true,
+  "sections": [
+    {
+      "target": "about",
+      "pages": [
+        31,
+        32,
+        33
+      ],
+      "fa": {
+        "title": "توسعه اقتصاد خلاق",
+        "body": "پیوند ظرفیت‌های مستقل تولید، عرضه و تقاضا برای توسعه بازار و ارزش‌آفرینی پایدار از آثار خلاقانه ایرانی."
+      },
+      "en": {
+        "title": "Creative economy development",
+        "body": "Connecting independent creative producers with market demand to build sustainable value from Iranian creative works."
+      }
+    },
+    {
+      "target": "services",
+      "pages": [
+        26,
+        36,
+        37,
+        38,
+        39,
+        40
+      ],
+      "fa": {
+        "title": "آمادگی صادراتی استودیوها",
+        "body": "ارزیابی آمادگی، بسته معرفی دوزبانه، نمونه‌سازی، کنترل کیفیت، آموزش تجاری و حقوقی، و بررسی فرصت‌های حضور در بازارهای هدف؛ خدمات منوط به ظرفیت و توافق است."
+      },
+      "en": {
+        "title": "Studio export readiness",
+        "body": "Readiness assessment, bilingual sales materials, prototyping, quality review, commercial and legal training, and exploration of target markets, subject to verified capacity and agreement."
+      }
+    },
+    {
+      "target": "services",
+      "pages": [
+        27
+      ],
+      "fa": {
+        "title": "مسیر تجاری‌سازی",
+        "steps": [
+          "ارزیابی اثر و حقوق",
+          "توافق اولیه",
+          "استراتژی بازار",
+          "بسته تجاری",
+          "آمادگی حقوقی",
+          "مذاکره و توزیع",
+          "گزارش و تسویه"
+        ]
+      },
+      "en": {
+        "title": "Commercialization pathway",
+        "steps": [
+          "Asset and rights assessment",
+          "Initial agreement",
+          "Market strategy",
+          "Sales package",
+          "Legal readiness",
+          "Negotiation and distribution",
+          "Reporting and settlement"
+        ]
+      }
+    },
+    {
+      "target": "opportunities",
+      "pages": [
+        34
+      ],
+      "fa": {
+        "title": "مسیرهای درآمدی",
+        "items": [
+          "حقوق پخش",
+          "محصولات جانبی",
+          "تبلیغات و اسپانسرینگ",
+          "فروش آثار آماده",
+          "دارایی‌های دیجیتال",
+          "خدمات تولید"
+        ]
+      },
+      "en": {
+        "title": "Revenue pathways",
+        "items": [
+          "Distribution rights",
+          "Merchandising",
+          "Advertising and sponsorship",
+          "Finished works",
+          "Digital assets",
+          "Production services"
+        ]
+      }
+    },
+    {
+      "target": "member-knowledge",
+      "pages": [
+        36,
+        37,
+        38,
+        39,
+        40
+      ],
+      "fa": {
+        "title": "توانمندسازی اعضا",
+        "items": [
+          "مدیریت و تهیه‌کنندگی",
+          "بازاریابی و فروش",
+          "حقوق مالکیت فکری",
+          "زبان تخصصی",
+          "استاندارد تولید و کنترل کیفیت",
+          "مدیریت دانش",
+          "مخاطب‌شناسی",
+          "بایبل و دموی تجاری"
+        ]
+      },
+      "en": {
+        "title": "Member development",
+        "items": [
+          "Production management",
+          "Marketing and sales",
+          "Intellectual property",
+          "Professional language skills",
+          "Production standards and quality",
+          "Knowledge management",
+          "Audience research",
+          "Pitch bibles and demos"
+        ]
+      }
+    }
+  ],
+  "internal": [
+    {
+      "pages": [
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21
+      ],
+      "topic": "Historical SWOT",
+      "reportedScores": {
+        "internal": 2.45,
+        "external": 2.35
+      },
+      "historicalTarget": {
+        "internal": 2.7,
+        "external": 2.6
+      },
+      "requiresReassessment": true
+    },
+    {
+      "pages": [
+        22,
+        23
+      ],
+      "topic": "Historical objectives and KPI framework",
+      "requiresNewBaseline": true
+    }
+  ],
+  "excludeFromCurrentClaims": [
+    "2017–2024 SVOD statistics and forecasts",
+    "unverified historical workforce counts",
+    "unverified guarantees and cross-border payments",
+    "legacy logos and branding",
+    "historical planned activities presented as achievements"
+  ],
+  "publication": "review required; no live changes"
+}
