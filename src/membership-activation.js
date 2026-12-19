@@ -15,7 +15,8 @@ export async function changeEnrollment(db,data,user){
  const event=crypto.randomUUID();
  const out=await db.batch([
  db.prepare("INSERT INTO membership_enrollment_events(id,enrollment_id,previous_status,next_status,revision,note,actor) SELECT ?,id,status,?,revision+1,?,? FROM membership_enrollments WHERE id=? AND status=? AND revision=?").bind(event,data.next,data.note.trim(),user.email,data.id,data.previous,revision),
- db.prepare("UPDATE membership_enrollments SET status=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=? AND EXISTS(SELECT 1 FROM membership_enrollment_events WHERE id=? AND enrollment_id=?)").bind(data.next,data.id,revision,event,data.id)
+ db.prepare("UPDATE membership_enrollments SET status=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=? AND EXISTS(SELECT 1 FROM membership_enrollment_events WHERE id=? AND enrollment_id=?)").bind(data.next,data.id,revision,event,data.id),
+ db.prepare("UPDATE portal_accounts SET session_hash=NULL,expires=0 WHERE partner_id=(SELECT partner_id FROM membership_enrollments WHERE id=?) AND EXISTS(SELECT 1 FROM membership_enrollment_events WHERE id=?) AND NOT EXISTS(SELECT 1 FROM membership_enrollments e WHERE e.partner_id=portal_accounts.partner_id AND e.status='active')").bind(data.id,event)
  ]);
  return out[1].meta.changes===1;
 }
