@@ -1,0 +1,29 @@
+{
+  "id": "003",
+  "source": "شیوه نامه ارزیابی و ارایه خدمات صادراتی استودیو های انیمیشن3.docx",
+  "status": "draft",
+  "public": {
+    "fa": "مسیر توانمندسازی، صادرات خدمات و تجاری‌سازی مالکیت فکری متناسب با آمادگی اعضا.",
+    "en": "Member development, service exports and IP commercialization pathways based on readiness."
+  },
+  "internal": {
+    "pages": [
+      4,
+      5,
+      6
+    ],
+    "dimensions": [
+      "quality",
+      "capacity",
+      "IP",
+      "sustainability"
+    ],
+    "originalThresholds": "below 50 rejected; 50–74 grade 3; 75–99 grade 2; above 100 grade 1; exactly 100 unspecified",
+    "proposal": "Separate service and IP readiness; confidential expert assessment; thresholds require validation."
+  },
+  "target": [
+    "services",
+    "membership",
+    "member-portal"
+  ]
+}

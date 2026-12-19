@@ -1,0 +1,53 @@
+{
+  "id": "005",
+  "source": "موضوعات مورد نظر برای برگزاری نشست ها.pdf",
+  "status": "draft",
+  "topics": [
+    [
+      "مدیریت و تهیه‌کنندگی",
+      "Production management"
+    ],
+    [
+      "اقتصاد صنایع خلاق",
+      "Creative business models"
+    ],
+    [
+      "توسعه IP",
+      "IP development"
+    ],
+    [
+      "حقوق و قراردادها",
+      "Rights and contracts"
+    ],
+    [
+      "تجارت بین‌المللی",
+      "International trade"
+    ],
+    [
+      "بازاریابی",
+      "Marketing"
+    ],
+    [
+      "فناوری تولید",
+      "Production technology"
+    ],
+    [
+      "سرمایه‌گذاری",
+      "Investment"
+    ],
+    [
+      "مطالعات بازار",
+      "Market research"
+    ],
+    [
+      "توسعه سازمانی",
+      "Organizational development"
+    ]
+  ],
+  "newProposal": "AI in creative production and associated rights; not a historical source claim",
+  "target": [
+    "knowledge-center",
+    "activity",
+    "member-portal"
+  ]
+}
