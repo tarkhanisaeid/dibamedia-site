@@ -2,7 +2,7 @@ import {recordId} from './operations.js';
 import {esc} from './media.js';
 export async function requestEvidence(db,data,user){
  if(user.role!=='admin'||!user.email||!recordId(data.id)||data.confirm!=='yes'||typeof data.title!=='string'||!data.title.trim()||data.title.length>180||typeof data.instructions!=='string'||data.instructions.length>2000)throw new TypeError('Invalid evidence request');
- const result=await db.prepare("INSERT INTO membership_evidence_requests(id,inquiry_id,title,instructions,actor) SELECT ?,inquiry_id,?,?,? FROM membership_applications WHERE inquiry_id=? AND status IN ('review','needs_revision')").bind(crypto.randomUUID(),data.title.trim(),data.instructions.trim(),user.email,data.id).run();
+ const result=await db.prepare("INSERT INTO membership_evidence_requests(id,inquiry_id,title,instructions,actor) SELECT ?,inquiry_id,?,?,? FROM membership_applications WHERE inquiry_id=? AND status IN ('review','needs_revision') AND (SELECT COUNT(*) FROM membership_evidence_requests e WHERE e.inquiry_id=membership_applications.inquiry_id)<20").bind(crypto.randomUUID(),data.title.trim(),data.instructions.trim(),user.email,data.id).run();
  return result.meta.changes===1;
 }
 export function evidenceForm(row,user){
@@ -24,7 +24,7 @@ export async function saveEvidence(db,credentials,file){
  const filename=String(file.name||'document').replace(/[^\p{L}\p{N}._ -]/gu,'_').slice(0,120)||'document';
  const fileId=crypto.randomUUID();
  const result=await db.batch([
- db.prepare("INSERT INTO membership_evidence_files(id,request_id,filename,mime_type,byte_size,sha256,content) SELECT ?,e.id,?,?,?,?,? FROM membership_evidence_requests e JOIN membership_applications m ON m.inquiry_id=e.inquiry_id JOIN inquiries i ON i.id=m.inquiry_id WHERE e.id=? AND e.inquiry_id=? AND lower(i.email)=? AND e.status='open' AND m.status IN ('review','needs_revision') AND EXISTS(SELECT 1 FROM membership_evidence_access a WHERE a.inquiry_id=e.inquiry_id AND a.credential_hash=? AND a.expires>?)").bind(fileId,filename,mime,bytes.length,hash,bytes.buffer,requestId,id,email.trim().toLowerCase(),accessHash,Math.floor(Date.now()/1000)),
+ db.prepare("INSERT INTO membership_evidence_files(id,request_id,filename,mime_type,byte_size,sha256,content) SELECT ?,e.id,?,?,?,?,? FROM membership_evidence_requests e JOIN membership_applications m ON m.inquiry_id=e.inquiry_id JOIN inquiries i ON i.id=m.inquiry_id WHERE e.id=? AND e.inquiry_id=? AND lower(i.email)=? AND e.status='open' AND m.status IN ('review','needs_revision') AND EXISTS(SELECT 1 FROM membership_evidence_access a WHERE a.inquiry_id=e.inquiry_id AND a.credential_hash=? AND a.expires>?) AND COALESCE((SELECT SUM(byte_size) FROM membership_evidence_files),0)+?<=52428800").bind(fileId,filename,mime,bytes.length,hash,bytes.buffer,requestId,id,email.trim().toLowerCase(),accessHash,Math.floor(Date.now()/1000),bytes.length),
  db.prepare("UPDATE membership_evidence_requests SET status='submitted' WHERE id=? AND status='open' AND EXISTS(SELECT 1 FROM membership_evidence_files WHERE id=? AND request_id=?)").bind(requestId,fileId,requestId)
  ]);
  return result[0].meta.changes===1;
@@ -62,7 +62,7 @@ export async function requestEvidenceRevision(db,data,user){
  if(user.role!=='admin'||!user.email||!recordId(data.id)||data.confirm!=='yes'||typeof data.instructions!=='string'||!data.instructions.trim()||data.instructions.length>2000)throw new TypeError('Invalid revision');
  const id=crypto.randomUUID();
  const result=await db.batch([
- db.prepare("INSERT INTO membership_evidence_requests(id,inquiry_id,title,instructions,actor) SELECT ?,e.inquiry_id,e.title,?,? FROM membership_evidence_requests e JOIN membership_applications m ON m.inquiry_id=e.inquiry_id WHERE e.id=? AND e.status='rejected' AND m.status IN ('review','needs_revision') AND NOT EXISTS(SELECT 1 FROM membership_evidence_revisions v WHERE v.previous_request_id=e.id)").bind(id,data.instructions.trim(),user.email,data.id),
+ db.prepare("INSERT INTO membership_evidence_requests(id,inquiry_id,title,instructions,actor) SELECT ?,e.inquiry_id,e.title,?,? FROM membership_evidence_requests e JOIN membership_applications m ON m.inquiry_id=e.inquiry_id WHERE e.id=? AND e.status='rejected' AND m.status IN ('review','needs_revision') AND NOT EXISTS(SELECT 1 FROM membership_evidence_revisions v WHERE v.previous_request_id=e.id) AND (SELECT COUNT(*) FROM membership_evidence_requests x WHERE x.inquiry_id=e.inquiry_id)<20").bind(id,data.instructions.trim(),user.email,data.id),
  db.prepare("INSERT INTO membership_evidence_revisions(request_id,previous_request_id) SELECT id,? FROM membership_evidence_requests WHERE id=?").bind(data.id,id)
  ]);
  return result[0].meta.changes===1;
