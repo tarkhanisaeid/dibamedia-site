@@ -1,0 +1,86 @@
+{
+  "id": "001",
+  "source": "دامامدیا- luvtd.docx",
+  "pages": 8,
+  "status": "draft",
+  "publication": "not approved for live publication",
+  "sections": [
+    {
+      "target": "about",
+      "pages": [
+        1,
+        2,
+        5
+      ],
+      "fa": {
+        "title": "راه فرهنگی ابریشم",
+        "body": "دیبامدیا در پی توسعه همکاری میان فعالان صنایع خلاق ایران و کشورهای مسیر ابریشم است؛ با هدف تبادل آثار، استعدادها و فرصت‌های تجاری و ایجاد چرخه اقتصادی پایدار."
+      },
+      "en": {
+        "title": "Cultural Silk Road",
+        "body": "DibaMedia aims to foster collaboration among creative industries in Iran and across the Silk Road, enabling the exchange of creative works, talent and business opportunities."
+      }
+    },
+    {
+      "target": "services",
+      "pages": [
+        1,
+        2,
+        6,
+        7,
+        8
+      ],
+      "fa": {
+        "title": "مسیرهای توسعه بازار و تولید",
+        "body": "بازاریابی، توزیع، جذب سفارش، تولید و سرمایه‌گذاری مشترک و معرفی ظرفیت‌های تخصصی اعضا در انیمیشن، بازی، جلوه‌های بصری، دوبله و موشن‌گرافیک؛ ارائه هر خدمت منوط به احراز ظرفیت و توافق پروژه است."
+      },
+      "en": {
+        "title": "Market development and production partnerships",
+        "body": "Potential pathways include marketing, distribution, commissioned production, co-production and co-investment, alongside member capabilities in animation, games, visual effects, localization and motion graphics. Availability is subject to verified capacity and project agreements."
+      }
+    },
+    {
+      "target": "opportunities",
+      "pages": [
+        1,
+        2,
+        6
+      ],
+      "fa": {
+        "title": "همکاری فرامرزی",
+        "body": "شناسایی شرکای محلی، توسعه بازار و بررسی فرصت‌های تولید، سرمایه‌گذاری و انتشار مشترک."
+      },
+      "en": {
+        "title": "Cross-border collaboration",
+        "body": "Explore local partnerships, market development, co-production, co-investment and joint distribution opportunities."
+      }
+    },
+    {
+      "target": "documents",
+      "pages": [
+        2,
+        5,
+        6
+      ],
+      "fa": {
+        "title": "اصول همکاری",
+        "body": "کیفیت، مسئولیت‌پذیری، محرمانگی ایده‌ها، احترام به مشتری، شایسته‌سالاری و ارزیابی نتایج مبتنی بر شواهد."
+      },
+      "en": {
+        "title": "Cooperation principles",
+        "body": "Quality, accountability, confidentiality, respect for clients, merit-based collaboration and evidence-based evaluation."
+      }
+    }
+  ],
+  "excluded": [
+    "legacy branding and contact details",
+    "unverified overseas representatives",
+    "financial guarantees",
+    "unverified service availability",
+    "EverMind and FEVR references"
+  ],
+  "internalReview": [
+    "cross-border payment mechanisms",
+    "historical activities and attribution"
+  ]
+}
