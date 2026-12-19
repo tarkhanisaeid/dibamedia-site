@@ -106,3 +106,17 @@ test('identical upload reuses existing image and reports capacity',async()=>{
  assert.match(html,/فضای باقی‌مانده/);
  assert.match(html,/159/);
 });
+
+test('batch form and script require authenticated media access and allow same-origin fetch',async()=>{
+ const {call,cookie}=await setupFlow();
+ assert.equal((await call('/admin/media')).status,303);
+ const page=await call('/admin/media',{headers:{Cookie:cookie}});
+ assert.match(page.headers.get('Content-Security-Policy'),/connect-src 'self'/);
+ const html=await page.text();
+ assert.match(html,/data-batch-media/);
+ assert.match(html,/name="images" multiple/);
+ const script=await (await call('/admin/ui.js',{headers:{Cookie:cookie}})).text();
+ assert.doesNotThrow(()=>new Function(script));
+ assert.match(script,/files.length>30/);
+ assert.match(script,/credentials:'same-origin'/);
+});
