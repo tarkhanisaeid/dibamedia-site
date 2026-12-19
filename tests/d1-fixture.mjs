@@ -40,6 +40,7 @@ export function setup(){
  sql.exec(readFileSync(new URL('../migrations/membership-intake.sql',import.meta.url),'utf8'));
  sql.exec(readFileSync(new URL('../migrations/membership-completion.sql',import.meta.url),'utf8'));
  sql.exec(readFileSync(new URL('../migrations/membership-evidence.sql',import.meta.url),'utf8'));
+ sql.exec(readFileSync(new URL('../migrations/membership-activation.sql',import.meta.url),'utf8'));
  sql.exec(readFileSync(new URL('../migrations/home-showcase.sql',import.meta.url),'utf8'));
  const db={
   prepare(query){const bind=(...args)=>{const params=args.map(v=>v instanceof ArrayBuffer?new Uint8Array(v):v);return ({

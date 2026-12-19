@@ -12,7 +12,7 @@ const hash=async s=>hex(await crypto.subtle.digest('SHA-256',new TextEncoder().e
 const validKey=s=>typeof s==='string'&&/^[0-9a-f]{64}$/.test(s);
 const now=()=>Math.floor(Date.now()/1000);
 const cookie=(v,age)=>cookieName+'='+v+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age='+age;
-const eligible="c.stage IN ('prospect','active') AND m.membership_status IN ('candidate','active')";
+const eligible="c.stage IN ('prospect','active') AND m.membership_status IN ('candidate','active') AND (NOT EXISTS(SELECT 1 FROM membership_enrollments e WHERE e.partner_id=c.id) OR EXISTS(SELECT 1 FROM membership_enrollments e WHERE e.partner_id=c.id AND e.status='active'))";
 const accountFrom=' FROM portal_accounts a JOIN crm_partners c ON c.id=a.partner_id JOIN member_profiles m ON m.partner_id=a.partner_id WHERE a.enabled=1 AND '+eligible;
 const hidden=(k,v)=>'<input type="hidden" name="'+k+'" value="'+esc(v)+'">';
 const headers={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"};
