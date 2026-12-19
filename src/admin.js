@@ -337,7 +337,7 @@ export async function admin(request,env){
        return result.saved?redirect('/admin/updates?id='+result.id+'&done=1'):page('<h1>تداخل نسخه اطلاعیه</h1>',409,{},user,'updates');
      }
      if(path==='/admin/media/upload'){
-       try{const upload=await uploadMedia(request,env,user);const back=['fa','en'].includes(upload.locale)&&sectionSchema.some(s=>s.id===upload.section)?'&lang='+upload.locale+'&section='+upload.section:'';return redirect('/admin/media?uploaded=1'+back);}
+       try{const upload=await uploadMedia(request,env,user);const back=['fa','en'].includes(upload.locale)&&sectionSchema.some(s=>s.id===upload.section)?'&lang='+upload.locale+'&section='+upload.section:'';return redirect('/admin/media?uploaded='+(upload.duplicate?'duplicate':'1')+back);}
        catch(error){if(error instanceof TypeError)return page('<h1>بارگذاری انجام نشد</h1><p class="notice warning">'+esc(error.message)+'</p><a class="btn secondary" href="/admin/media#upload">بازگشت به کتابخانه</a>',400,{},user,'media');throw error;}
      }
      if(path==='/admin/logout'){
@@ -436,7 +436,7 @@ export async function admin(request,env){
    if(path==='/admin/catalog')return page('<p><a href="/admin/ip-rights">مدیریت حقوق آثار</a></p>'+await catalogAdmin(env.CMS_DB,user,url.searchParams),200,{},user,'catalog');
    if(path==='/admin/inquiries')return page((url.searchParams.get('done')==='1'?'<p class="notice">پرونده به‌روزرسانی شد.</p>':'')+await inquiryView(env.CMS_DB,user,{id:url.searchParams.get('id'),status:url.searchParams.get('status')||'all',visitor:url.searchParams.get('visitor')||'all',page:url.searchParams.has('page')?revisionNumber(url.searchParams.get('page')):1}),200,{},user,'inquiries');
    if(path==='/admin/updates')return page((url.searchParams.get('done')==='1'?'<p class="notice">اطلاعیه به‌روزرسانی شد.</p>':'')+await updatesView(env.CMS_DB,user,url.searchParams.get('id')),200,{},user,'updates');
-   if(path==='/admin/media')return page(await mediaView(env.CMS_DB,user,{locale:url.searchParams.get('lang'),section:url.searchParams.get('section'),uploaded:url.searchParams.get('uploaded')==='1'}),200,{},user,'media');
+   if(path==='/admin/media')return page(await mediaView(env.CMS_DB,user,{locale:url.searchParams.get('lang'),section:url.searchParams.get('section'),uploaded:url.searchParams.get('uploaded')==='1',duplicate:url.searchParams.get('uploaded')==='duplicate'}),200,{},user,'media');
    if(path==='/admin/preview'){
      const locale=url.searchParams.get('lang')||'fa';if(!['fa','en'].includes(locale))throw new TypeError('Invalid locale');
      const visitor=url.searchParams.get('visitor');if(visitor){if(!visitorRoutes.some(r=>r[0]===visitor))throw new TypeError('Invalid visitor');return visitorPage(env.CMS_DB,locale,visitor,{preview:true});}

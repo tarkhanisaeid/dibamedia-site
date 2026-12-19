@@ -36,6 +36,9 @@ export async function uploadMedia(request,env,actor){
  const alt=k=>{const s=data.get(k);if(typeof s!=='string'||s.length>300)throw new TypeError('توضیح تصویر بیش از حد طولانی است.');return s.trim();};
  const id=crypto.randomUUID(),name=(file.name||'image').replace(/[\x00-\x1f\x7f]/g,'').slice(0,150)||'image',fa=alt('alt_fa'),en=alt('alt_en');
  const db=env.CMS_DB;
+ // Compare exact bytes, not filenames or descriptions. Keep the existing record intact.
+ const duplicate=await db.prepare('SELECT m.id FROM media m JOIN media_files f ON f.id=m.id WHERE m.bytes=? AND m.mime=? AND f.data=? LIMIT 1').bind(bytes.byteLength,file.type,bytes.buffer).first();
+ if(duplicate)return {id:duplicate.id,locale:data.get('locale'),section:data.get('section'),duplicate:true};
  const result=await db.batch([
  db.prepare('INSERT INTO media(id,object_key,mime,bytes,alt_fa,alt_en) SELECT ?,?,?,?,?,? WHERE (SELECT COALESCE(SUM(bytes),0) FROM media)+?<=? AND (SELECT COUNT(*) FROM media)< ?').bind(id,'d1/'+id,file.type,bytes.byteLength,fa,en,bytes.byteLength,MEDIA_BUDGET,MAX_ITEMS),
  db.prepare('INSERT INTO media_files(id,filename,data) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM media WHERE id=?)').bind(id,name,bytes.buffer,id),
