@@ -1,3 +1,4 @@
+import {activateMembership,changeEnrollment} from './membership-activation.js';
 import {saveShowcase,setShowcaseStatus,showcaseAdmin} from './home-showcase.js';
 import {requestEvidence,issueEvidenceAccess,reviewEvidence,downloadEvidence,requestEvidenceRevision} from './membership-evidence.js';
 import {requestCompletion} from './membership-completion.js';
@@ -155,6 +156,12 @@ export async function admin(request,env){
      if(path==='/admin/membership-applications/completion'){
        const data=await form(request,10000);if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
        return await requestCompletion(env.CMS_DB,data,user)?redirect('/admin/membership-applications'):page('<h1>درخواست باز وجود دارد یا وضعیت پرونده تغییر کرده است</h1>',409,{},user);
+     }
+     if(path==='/admin/membership-applications/activate'||path==='/admin/membership-applications/enrollment-status'){
+       const data=await form(request,10000);if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
+       if(user.role!=='admin')return page('<h1>دسترسی محدود</h1>',403,{},user);
+       const action=path.endsWith('/activate')?activateMembership:changeEnrollment;
+       return await action(env.CMS_DB,data,user)?redirect('/admin/membership-applications'):page('<h1>وضعیت پرونده یا عضویت تغییر کرده است</h1>',409,{},user);
      }
      if(path==='/admin/membership-applications/review'){
        const data=await form(request,10000);if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
