@@ -70,6 +70,23 @@ export async function crmView(db,actor,kind,params){
  }
  const stage=params.get('stage')||'all',q=(params.get('q')||'').trim(),pn=Number(params.get('page')||1);
  if((stage!=='all'&&!Object.hasOwn(def.fields.stage.options,stage))||q.length>120||!Number.isInteger(pn)||pn<1||pn>10000)throw new TypeError('Invalid filters');
+ if(kind==='tasks'&&params.get('view')==='calendar'){
+  const month=params.get('month')||today().slice(0,7);
+  if(!/^20[0-9]{2}-(0[1-9]|1[0-2])$/.test(month))throw new TypeError('Invalid month');
+  const [y,m]=month.split('-').map(Number), first=new Date(Date.UTC(y,m-1,1)), days=new Date(Date.UTC(y,m,0)).getUTCDate(), offset=(first.getUTCDay()+1)%7;
+  const fmt=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{timeZone:'UTC',day:'numeric',month:'long'});
+  const shift=n=>new Date(Date.UTC(y,m-1+n,1)).toISOString().slice(0,7);
+  const filter=(stage==='all'?"stage IN ('todo','doing')":"stage=?")+(q?' AND instr(lower(title),lower(?))>0':'');
+  const values=[month+'-01',month+'-'+String(days).padStart(2,'0'),...(stage==='all'?[]:[stage]),...(q?[q]:[])];
+  const {results}=await db.prepare('SELECT id,title,due_on,owner FROM crm_tasks WHERE due_on BETWEEN ? AND ? AND '+filter+' ORDER BY due_on,id LIMIT 1001').bind(...values).all();
+  const cells=Array.from({length:offset},()=>'<div></div>');
+  for(let i=1;i<=days;i++){
+   const date=month+'-'+String(i).padStart(2,'0'), items=results.slice(0,1000).filter(t=>t.due_on===date);
+   cells.push('<div style="border:1px solid #8885;border-radius:8px;padding:8px;min-height:95px;overflow-wrap:anywhere"><b>'+i+'</b> <small>'+esc(fmt.format(new Date(date+'T12:00:00Z')))+'</small>'+items.slice(0,4).map(t=>'<p style="margin:5px 0">'+link(kind,t.id,t.title)+'</p>').join('')+(items.length>4?'<small>+'+(items.length-4)+' اقدام دیگر</small>':'')+'</div>');
+  }
+  const nav=n=>url(kind)+'?'+new URLSearchParams({view:'calendar',month:shift(n),stage,q}).toString();
+  return '<div class="titlebar"><div><h1>تقویم سررسیدهای تجاری</h1><p>ماه میلادی با نمایش معادل شمسی هر روز · '+esc(month)+'</p></div>'+btn(url(kind)+'?view=agenda','برنامه پیگیری',true)+'</div><article><div class="actions">'+btn(nav(-1),'ماه قبل',true)+btn(nav(1),'ماه بعد',true)+btn(url(kind,'new'),'+ اقدام جدید')+'</div>'+(results.length>1000?'<p class="hint">نمایش محدود به ۱۰۰۰ اقدام است.</p>':'')+'<div style="overflow-x:auto"><div style="display:grid;grid-template-columns:repeat(7,minmax(105px,1fr));gap:6px;min-width:735px;margin-top:16px">'+['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'].map(d=>'<b>'+d+'</b>').join('')+cells.join('')+'</div></div></article>';
+ }
  if(kind==='tasks'&&params.get('view')==='agenda'){
   const d=today(), groups=[['overdue','سررسید گذشته',"due_on<>'' AND due_on<?"],['today','امروز',"due_on=?"],['upcoming','روزهای آینده',"due_on>?"],['undated','بدون سررسید',"due_on=''"]];
   const blocks=await Promise.all(groups.map(async ([key,label,condition])=>{
@@ -99,7 +116,7 @@ export async function crmView(db,actor,kind,params){
  const detail=r=>kind==='tasks'?dt(r.due_on):kind==='contracts'?esc(r.reference_no||'—'):kind==='opportunities'?esc(r.amount?r.amount+' '+r.currency:'—'):esc(markets[r.market]||'—');
  const list=results.slice(0,30).map(r=>'<tr><td><b>'+link(kind,r.id,r.title)+'</b></td><td>'+badge(kind,r.stage)+'</td><td>'+detail(r)+'</td><td>'+dt(r.updated_at)+'</td><td>'+btn(url(kind,r.id),'باز کردن',true)+'</td></tr>').join('');
  const pager=p=>url(kind)+'?'+new URLSearchParams({stage,q,page:String(p)}).toString();
- return '<div class="titlebar"><div><h1>'+def.label+'</h1><p>'+def.hint+'</p></div>'+(kind==='opportunities'?btn(url(kind)+'?'+new URLSearchParams({view:'board',stage,q}).toString(),'نمای کانبان',true):'')+(kind==='tasks'?btn(url(kind)+'?'+new URLSearchParams({view:'agenda',stage,q}).toString(),'برنامه پیگیری',true):'')+btn(url(kind,'new'),'+ '+def.singular+' جدید')+'</div><article><form class="actions crm-filter" method="get" action="'+url(kind)+'"><input name="q" placeholder="جست‌وجوی عنوان" maxlength="120" value="'+esc(q)+'"><select name="stage" aria-label="فیلتر مرحله">'+options({all:'همه مراحل',...def.fields.stage.options},stage)+'</select><button class="secondary">فیلتر</button></form>'+(list?'<div class="table-scroll"><table><thead><tr><th>عنوان</th><th>مرحله</th><th>'+extra+'</th><th>آخرین تغییر</th><th>مدیریت</th></tr></thead><tbody>'+list+'</tbody></table></div>':'<div class="empty">رکوردی با این شرایط وجود ندارد.<p>برای شروع، '+btn(url(kind,'new'),def.singular+' جدید',true)+' را ثبت کنید.</p></div>')+'<div class="actions" style="margin-top:16px">'+(pn>1?btn(pager(pn-1),'صفحه قبل',true):'')+(results.length>30?btn(pager(pn+1),'صفحه بعد',true):'')+'</div></article>';
+ return '<div class="titlebar"><div><h1>'+def.label+'</h1><p>'+def.hint+'</p></div>'+(kind==='opportunities'?btn(url(kind)+'?'+new URLSearchParams({view:'board',stage,q}).toString(),'نمای کانبان',true):'')+(kind==='tasks'?btn(url(kind)+'?'+new URLSearchParams({view:'agenda',stage,q}).toString(),'برنامه پیگیری',true)+btn(url(kind)+'?view=calendar','تقویم',true):'')+btn(url(kind,'new'),'+ '+def.singular+' جدید')+'</div><article><form class="actions crm-filter" method="get" action="'+url(kind)+'"><input name="q" placeholder="جست‌وجوی عنوان" maxlength="120" value="'+esc(q)+'"><select name="stage" aria-label="فیلتر مرحله">'+options({all:'همه مراحل',...def.fields.stage.options},stage)+'</select><button class="secondary">فیلتر</button></form>'+(list?'<div class="table-scroll"><table><thead><tr><th>عنوان</th><th>مرحله</th><th>'+extra+'</th><th>آخرین تغییر</th><th>مدیریت</th></tr></thead><tbody>'+list+'</tbody></table></div>':'<div class="empty">رکوردی با این شرایط وجود ندارد.<p>برای شروع، '+btn(url(kind,'new'),def.singular+' جدید',true)+' را ثبت کنید.</p></div>')+'<div class="actions" style="margin-top:16px">'+(pn>1?btn(pager(pn-1),'صفحه قبل',true):'')+(results.length>30?btn(pager(pn+1),'صفحه بعد',true):'')+'</div></article>';
 }
 export async function crmDashboard(db){
  const count={};for(const k of Object.keys(crm)){const r=await db.prepare('SELECT stage,count(*) AS n FROM '+table(k)+' GROUP BY stage').all();count[k]=Object.fromEntries(r.results.map(x=>[x.stage,x.n]));}
