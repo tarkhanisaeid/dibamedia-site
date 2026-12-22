@@ -120,6 +120,8 @@ export async function admin(request,env){
  }
  const user=await identity(request,env);
  if(!user) return method==='GET'?redirect('/admin/login'):page('<h1>ورود لازم است</h1>',403);
+ // Staff sessions remain disabled until a complete route-level authorization policy is tested.
+ if(user.role!=='admin'||user.email!=='dibamedia-admin')return page('<h1>دسترسی غیرمجاز</h1>',403);
  try{
    if(path==='/admin/users'||path.startsWith('/admin/users/')){
      if(user.role!=='admin'||user.email!=='dibamedia-admin')return page('<h1>دسترسی غیرمجاز</h1>',403,{},user);
