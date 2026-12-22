@@ -1,7 +1,7 @@
 import {esc} from './media.js';
 import {sectionSchema} from './content-schema.js';
 import {imageSlots} from './media-slots.js';
-export const uiHeaders={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self' blob:; font-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",'Referrer-Policy':'same-origin','X-Robots-Tag':'noindex, nofollow'};
+export const uiHeaders={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self' blob:; font-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",'Referrer-Policy':'same-origin','Permissions-Policy':'camera=(), microphone=(), geolocation=(), payment=(), usb=()','Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Resource-Policy':'same-origin','X-Robots-Tag':'noindex, nofollow'};
 const css=`
 @font-face{font-family:Vazir;src:url('/assets/fonts/Vazirmatn-arabic.woff2') format('woff2');font-weight:300 800;unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF,U+200C-200E,U+2010-2011;font-display:swap}
 @font-face{font-family:Vazir;src:url('/assets/fonts/Vazirmatn-latin.woff2') format('woff2');font-weight:300 800;font-display:swap}
