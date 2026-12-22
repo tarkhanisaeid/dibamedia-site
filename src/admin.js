@@ -1,3 +1,4 @@
+import {initializeStaff,listStaff,createStaff,disableStaff} from './admin-accounts.js';
 import {activateMembership,changeEnrollment} from './membership-activation.js';
 import {saveShowcase,setShowcaseStatus,showcaseAdmin} from './home-showcase.js';
 import {requestEvidence,issueEvidenceAccess,reviewEvidence,downloadEvidence,requestEvidenceRevision} from './membership-evidence.js';
@@ -120,6 +121,27 @@ export async function admin(request,env){
  const user=await identity(request,env);
  if(!user) return method==='GET'?redirect('/admin/login'):page('<h1>ورود لازم است</h1>',403);
  try{
+   if(path==='/admin/users'||path.startsWith('/admin/users/')){
+     if(user.role!=='admin'||user.email!=='dibamedia-admin')return page('<h1>دسترسی غیرمجاز</h1>',403,{},user);
+     const hidden='<input type="hidden" name="csrf" value="'+esc(user.csrf)+'">';
+     if(method==='POST'){
+       const data=await form(request,4096);
+       if(!await validCsrf(request,env,user,data.csrf))return page('<h1>درخواست نامعتبر</h1>',403,{},user);
+       if(path==='/admin/users/init'){await initializeStaff(env.CMS_DB,user);return redirect('/admin/users');}
+       if(path==='/admin/users/create'){
+         const result=await createStaff(env.CMS_DB,user,data);
+         return page('<h1>حساب غیرفعال ایجاد شد</h1><p>کلید فقط همین بار نمایش داده می‌شود. ورود کارکنان هنوز فعال نیست.</p><article><code dir="ltr">'+esc(result.key)+'</code></article><a href="/admin/users">بازگشت</a>',200,{'Referrer-Policy':'no-referrer'},user);
+       }
+       if(path==='/admin/users/disable'){await disableStaff(env.CMS_DB,user,data.id);return redirect('/admin/users');}
+       return page('<h1>مسیر نامعتبر</h1>',404,{},user);
+     }
+     if(method!=='GET'||path!=='/admin/users')return page('<h1>مسیر نامعتبر</h1>',404,{},user);
+     const ready=await env.CMS_DB.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('admin_staff','admin_staff_sessions','admin_staff_audit')").first();
+     if(ready.n!==3)return page('<h1>مدیریت کاربران</h1><p>ورود کارکنان غیرفعال است.</p><form method="post" action="/admin/users/init">'+hidden+'<button>آماده‌سازی جداول کاربران</button></form>',200,{},user);
+     const rows=await listStaff(env.CMS_DB,user);
+     const labels={commercial_manager:'مدیر تجاری',commercial_operator:'کارشناس تجاری',content_manager:'مدیر محتوا',finance_officer:'کارشناس مالی',viewer:'ناظر'};
+     return page('<h1>مدیریت کاربران</h1><p class="notice">ورود کارکنان هنوز فعال نیست. حساب‌های جدید غیرفعال هستند.</p><article><h2>ایجاد حساب</h2><form method="post" action="/admin/users/create">'+hidden+'<label>نام<input name="display_name" required maxlength="120"></label><label>ایمیل<input name="email" type="email" required maxlength="254"></label><label>نقش<select name="role">'+Object.entries(labels).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label><button>ایجاد حساب غیرفعال</button></form></article><article><h2>کارکنان (حداکثر ۲۰۰)</h2>'+rows.map(x=>'<div class="track"><div><b>'+esc(x.display_name)+'</b><p>'+esc(x.email)+' · '+esc(labels[x.role]||x.role)+' · '+esc(x.status==='active'?'فعال':'غیرفعال')+'</p></div>'+(x.status==='active'?'<form method="post" action="/admin/users/disable">'+hidden+'<input type="hidden" name="id" value="'+esc(x.id)+'"><button>غیرفعال‌سازی</button></form>':'')+'</div>').join('')+'</article>',200,{},user);
+   }
    if(method==='POST'){
      if(path==='/admin/contracts/activate-rights'){
        const data=await form(request,16000);
