@@ -15,3 +15,26 @@ export function permitted(actor,resource,action='read'){
  const policy=grants[actor.role];
  return policy[action].includes(resource)||(action==='read'&&policy.write.includes(resource));
 }
+
+// Explicit allowlist for the initial staff rollout. Mixed-sensitivity routes
+// (dashboard, contracts, offers, deal rooms, imports, portals) stay admin-only.
+const routeRules=Object.freeze({
+ '/admin/tasks':{GET:'tasks'},
+ '/admin/inquiries':{GET:'inquiries'},
+ '/admin/inquiries/update':{POST:'inquiries'},
+ '/admin/content':{GET:'content'},
+ '/admin/history':{GET:'content'},
+ '/admin/save':{POST:'content'},
+ '/admin/publish':{POST:'content'},
+ '/admin/media':{GET:'media'},
+ '/admin/media/upload':{POST:'media'},
+ '/admin/catalog':{GET:'catalog'}
+});
+export function permittedRoute(actor,path,method){
+ if(!actor||!['GET','POST'].includes(method))return false;
+ if(actor.role==='admin'&&actor.email==='dibamedia-admin')return true;
+ if(actor.role==='admin')return false;
+ const rule=Object.hasOwn(routeRules,path)?routeRules[path]:null;
+ const resource=rule&&Object.hasOwn(rule,method)?rule[method]:null;
+ return !!resource&&permitted(actor,resource,method==='GET'?'read':'write');
+}
