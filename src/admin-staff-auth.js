@@ -57,9 +57,10 @@ export async function loginStaff(db,request,email,key){
 export async function staffIdentity(db,request){
  const origin=secureOrigin(request),token=readToken(request);
  if(!origin||!token)return null;
- const row=await db.prepare("SELECT a.id,a.email,a.role FROM admin_staff_sessions s JOIN admin_staff a ON a.id=s.staff_id WHERE s.token_digest=? AND s.revoked_at IS NULL AND datetime(s.expires_at)>CURRENT_TIMESTAMP AND a.status='active'").bind(await tokenDigest(origin,token)).first();
+ const sessionDigest=await tokenDigest(origin,token);
+ const row=await db.prepare("SELECT a.id,a.email,a.role FROM admin_staff_sessions s JOIN admin_staff a ON a.id=s.staff_id WHERE s.token_digest=? AND s.revoked_at IS NULL AND datetime(s.expires_at)>CURRENT_TIMESTAMP AND a.status='active'").bind(sessionDigest).first();
  if(!row||!validRole(row.role))return null;
- return {id:row.id,email:row.email,role:row.role,csrf:await csrfValue(origin,token)};
+ return {id:row.id,email:row.email,role:row.role,sessionDigest,csrf:await csrfValue(origin,token)};
 }
 
 // Mutating staff routes must call this AND staffIdentity/route authorization.
