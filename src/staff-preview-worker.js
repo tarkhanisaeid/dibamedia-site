@@ -1,0 +1,118 @@
+// Standalone preview entry point; the production Worker (index.js) does not
+// import this file. Never bind this preview to the production CMS database.
+import {attemptStaffLogin,staffLoginView} from './admin-staff-login.js';
+import {staffIdentity,logoutStaff} from './admin-staff-auth.js';
+
+// No shared administrator views or raw data rows. The only data read for a
+// dashboard are role-specific, explicitly projected, read-only aggregates.
+const dashboards=Object.freeze({
+ commercial_manager:{title:'مدیر تجاری',description:'نمای کلی کاتالوگ و آمادگی عرضه',cards:[
+  ['آثار منتشرشده',"SELECT COUNT(*) n FROM ip_catalog WHERE status='published'"],
+  ['آثار منتشرنشده',"SELECT COUNT(*) n FROM ip_catalog WHERE status<>'published'"]
+ ]},
+ commercial_operator:{title:'کارشناس تجاری',description:'نمای کلی درخواست‌ها و پیگیری‌های تجاری',cards:[
+  ['درخواست‌های جدید',"SELECT COUNT(*) n FROM inquiries WHERE status='new'"],
+  ['درخواست‌های باز',"SELECT COUNT(*) n FROM inquiries WHERE status NOT IN ('closed','declined')"],
+  ['کارهای باز',"SELECT COUNT(*) n FROM crm_tasks WHERE stage IN ('todo','doing')"]
+ ]},
+ content_manager:{title:'مدیر محتوا',description:'خلاصه محتوای سایت و کتابخانه رسانه',cards:[
+  ['بخش‌های دارای پیش‌نویس',"SELECT COUNT(*) n FROM content WHERE draft IS NOT NULL"],
+  ['بخش‌های منتشرشده',"SELECT COUNT(*) n FROM content WHERE published IS NOT NULL"],
+  ['رسانه‌های ثبت‌شده',"SELECT COUNT(*) n FROM media"]
+ ]},
+ finance_officer:{title:'کارشناس مالی',description:'شمارش ثبت‌های مالی؛ بدون نمایش مبلغ، قرارداد یا مشخصات اشخاص',cards:[
+  ['اقساط ثبت‌شده',"SELECT COUNT(*) n FROM crm_contract_installments"],
+  ['پرداخت‌های ثبت‌شده',"SELECT COUNT(*) n FROM crm_contract_payments"]
+ ]},
+ viewer:{title:'ناظر',description:'فقط خلاصه اطلاعات منتشرشده',cards:[
+  ['آثار منتشرشده',"SELECT COUNT(*) n FROM ip_catalog WHERE status='published'"],
+  ['خبرهای منتشرشده',"SELECT COUNT(*) n FROM site_updates WHERE published IS NOT NULL"]
+ ]}
+});
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const headers={
+ 'Content-Type':'text/html; charset=utf-8',
+ 'Cache-Control':'no-store, private, max-age=0',
+ 'Pragma':'no-cache',
+ 'X-Content-Type-Options':'nosniff',
+ 'X-Frame-Options':'DENY',
+ 'Referrer-Policy':'no-referrer',
+ 'X-Robots-Tag':'noindex, nofollow, noarchive',
+ 'Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+};
+const css='*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#172b36;font-family:Tahoma,Arial,sans-serif;line-height:1.8}main{max-width:1000px;margin:auto;padding:28px 20px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid #d7dfe2;padding:12px 0}h1{font-size:1.65rem;margin:12px 0 4px}p{margin:8px 0}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin:24px 0}.card,article{background:white;border:1px solid #d7dfe2;border-radius:12px;padding:20px}.value{font-size:2.2rem;font-weight:bold;color:#146e6c;display:block}.login{max-width:460px;margin:40px auto}label{display:block;margin:14px 0}input{display:block;width:100%;padding:10px;border:1px solid #95a4ad;border-radius:6px;font:inherit}button{background:#146e6c;color:white;padding:10px 16px;border:0;border-radius:6px;font:inherit;cursor:pointer}a{color:#146e6c}small{color:#52636b}';
+function response(content,status=200,extra={}){
+ return new Response('<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>محیط آزمایشی کارکنان دیبامدیا</title><style>'+css+'</style><main>'+content+'</main></html>',{status,headers:{...headers,...extra}});
+}
+const message=(text,status,extra={})=>response('<h1>'+esc(text)+'</h1>',status,extra);
+const redirect=(path,extra={})=>new Response(null,{status:303,headers:{...headers,Location:path,...extra}});
+const login=(text='',status=200,extra={})=>response((text?'<p role="alert">'+esc(text)+'</p>':'')+staffLoginView({includeAdminLink:false}),status,extra);
+function sameOrigin(request,url){
+ return request.method==='POST'&&request.headers.get('Origin')===url.origin&&url.protocol==='https:';
+}
+// Read and bound the stream (Content-Length may be absent or misleading).
+async function readForm(request,keys){
+ if(!/^application\/x-www-form-urlencoded(?:\s*;|$)/i.test(request.headers.get('Content-Type')||''))throw new TypeError('Invalid content type');
+ const length=request.headers.get('Content-Length');
+ if(length!==null&&(!/^\d+$/.test(length)||Number(length)>2048))throw new TypeError('Invalid body length');
+ const reader=request.body?.getReader();
+ if(!reader)throw new TypeError('Missing body');
+ const decoder=new TextDecoder('utf-8',{fatal:true});
+ let size=0,value='';
+ try{
+  for(;;){const chunk=await reader.read();if(chunk.done)break;size+=chunk.value.byteLength;if(size>2048){await reader.cancel();throw new TypeError('Body too large');}value+=decoder.decode(chunk.value,{stream:true});}
+  value+=decoder.decode();
+ }finally{reader.releaseLock();}
+ const data=Object.create(null);
+ for(const [key,val] of new URLSearchParams(value)){
+  if(!keys.includes(key)||Object.hasOwn(data,key))throw new TypeError('Unexpected or duplicate field');
+  data[key]=val;
+ }
+ if(Object.keys(data).length!==keys.length)throw new TypeError('Missing field');
+ return data;
+}
+async function dashboard(db,user){
+ const spec=Object.hasOwn(dashboards,user.role)?dashboards[user.role]:null;
+ if(!spec)return message('دسترسی غیرمجاز',403);
+ const cards=[];
+ for(const [label,sql] of spec.cards){
+  const row=await db.prepare(sql).first();
+  if(!Number.isSafeInteger(row?.n)||row.n<0)throw new Error('Invalid aggregate');
+  cards.push('<section class="card"><span>'+esc(label)+'</span><strong class="value">'+esc(row.n.toLocaleString('fa-IR'))+'</strong></section>');
+ }
+ return response('<header><div><strong>دیبامدیا | محیط کار</strong><br><small>'+esc(user.email)+'</small></div><form method="post" action="/staff/logout"><input type="hidden" name="csrf" value="'+esc(user.csrf)+'"><button>خروج</button></form></header><h1>'+esc(spec.title)+'</h1><p>'+esc(spec.description)+'</p><div class="cards">'+cards.join('')+'</div><small>نسخه آزمایشی؛ فقط داده‌های تجمیعی و بدون امکان ویرایش.</small>');
+}
+export async function staffPreview(request,env){
+ const url=new URL(request.url);
+ // Independent database binding, explicit flag and exact HTTPS origin.
+ // No fallback to CMS_DB and no production routing.
+ if(env.STAFF_PREVIEW_ENABLED!=='1'||!env.STAFF_PREVIEW_DB||url.protocol!=='https:'||env.STAFF_PREVIEW_ORIGIN!==url.origin)return message('صفحه یافت نشد',404);
+ const db=env.STAFF_PREVIEW_DB;
+ const path=url.pathname,method=request.method;
+ if(!['/staff','/staff/login','/staff/logout'].includes(path)||url.search)return message('صفحه یافت نشد',404);
+ if((path==='/staff'&&method!=='GET')||(path==='/staff/logout'&&method!=='POST')||(path==='/staff/login'&&!['GET','POST'].includes(method)))return message('روش نامعتبر',405,{Allow:path==='/staff'?'GET':path==='/staff/logout'?'POST':'GET, POST'});
+ if(method==='POST'&&!sameOrigin(request,url))return message('درخواست نامعتبر',403);
+ try{
+  if(path==='/staff/login'){
+   if(method==='GET')return login();
+   let data;
+   try{data=await readForm(request,['email','key']);}catch{return login('درخواست نامعتبر است.',400);}
+   const result=await attemptStaffLogin(db,request,env.STAFF_RATE_KEY,data.email,data.key);
+   if(result.status===303)return redirect('/staff',{'Set-Cookie':result.setCookie});
+   if(result.status===429)return login('تعداد تلاش‌ها زیاد است. کمی بعد دوباره تلاش کنید.',429,{'Retry-After':String(result.retryAfter)});
+   if(result.status===403)return login('ایمیل یا کلید ورود نامعتبر است.',403);
+   return login('ورود موقتاً در دسترس نیست.',503);
+  }
+  const user=await staffIdentity(db,request);
+  if(!user)return method==='GET'?redirect('/staff/login'):message('ورود لازم است',403);
+  if(!Object.hasOwn(dashboards,user.role))return message('دسترسی غیرمجاز',403);
+  if(path==='/staff/logout'){
+   let data;
+   try{data=await readForm(request,['csrf']);}catch{return message('درخواست نامعتبر',400);}
+   const ended=await logoutStaff(db,request,data.csrf);
+   return ended?redirect('/staff/login',{'Set-Cookie':ended.setCookie}):message('درخواست نامعتبر',403);
+  }
+  return await dashboard(db,user);
+ }catch{return message('سرویس موقتاً در دسترس نیست',503);}
+}
+export default {fetch:staffPreview};
