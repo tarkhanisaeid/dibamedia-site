@@ -2,14 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {staffSchema} from '../src/admin-accounts-schema.js';
-import {createStaff,activateStaff,disableStaff} from '../src/admin-accounts.js';
+import {createStaff,activateStaff,disableStaff,rotateStaffKey} from '../src/admin-accounts.js';
 import worker from '../src/staff-preview-worker.js';
+import {staffIdentity} from '../src/admin-staff-auth.js';
+import {staffWorkSchema} from '../src/staff-work-schema.js';
+import {createWork,listWork,transitionWork,workDetail} from '../src/staff-work.js';
 const origin='https://staff-preview.example';
 const actor={email:'dibamedia-admin',role:'admin'};
 function fixture(){
  const sql=new DatabaseSync(':memory:');
  sql.exec('PRAGMA foreign_keys=ON');
- for(const stmt of staffSchema)sql.exec(stmt);
+ for(const stmt of [...staffSchema,...staffWorkSchema])sql.exec(stmt);
  // Minimal tables mirroring the columns observed in production source.
  sql.exec(`
  CREATE TABLE ip_catalog(status TEXT, private_notes TEXT);
@@ -30,16 +33,17 @@ function fixture(){
  INSERT INTO site_updates VALUES('NEWS','NEWS_SECRET'),(NULL,'NEWS_SECRET');
  `);
  const reads=[];
+ let batchQueue=Promise.resolve();
  const db={prepare(text){
   reads.push(text);
-  const statement=(args=[])=>({bind:(...a)=>statement(a),run:async()=>({meta:{changes:Number(sql.prepare(text).run(...args).changes)}}),first:async()=>sql.prepare(text).get(...args)??null});
+  const statement=(args=[])=>({bind:(...a)=>statement(a),run:async()=>({meta:{changes:Number(sql.prepare(text).run(...args).changes)}}),first:async()=>sql.prepare(text).get(...args)??null,all:async()=>({results:sql.prepare(text).all(...args)})});
   return statement();
- },async batch(stmts){sql.exec('BEGIN');try{const r=[];for(const s of stmts)r.push(await s.run());sql.exec('COMMIT');return r;}catch(e){sql.exec('ROLLBACK');throw e;}}};
+ },batch(stmts){const operation=batchQueue.then(async()=>{sql.exec('BEGIN');try{const r=[];for(const s of stmts)r.push(await s.run());sql.exec('COMMIT');return r;}catch(e){sql.exec('ROLLBACK');throw e;}});batchQueue=operation.catch(()=>{});return operation;}};
  const env={STAFF_PREVIEW_ENABLED:'1',STAFF_PREVIEW_ORIGIN:origin,STAFF_PREVIEW_DB:db,STAFF_RATE_KEY:'f'.repeat(64)};
  return {sql,db,env,reads};
 }
-async function provision(db,role){
- const email=role+'@example.org';
+async function provision(db,role,suffix=''){
+ const email=role+suffix+'@example.org';
  const account=await createStaff(db,actor,{email,display_name:role,role});
  await activateStaff(db,actor,account.id,1);
  return {...account,email};
@@ -142,5 +146,121 @@ test('HTTP handler enforces rate limit and expired sessions cannot open dashboar
  const blocked=await worker.fetch(post('/staff/login',{email:a.email,key:a.key}),f.env);
  assert.equal(blocked.status,429);assert.ok(Number(blocked.headers.get('Retry-After'))>=1);
  assert.equal(blocked.headers.get('Set-Cookie'),null);
+ }finally{f.sql.close();}
+});
+
+async function staff(f,role,suffix=''){
+ const account=await provision(f.db,role,suffix);
+ const cookie=await login(f.env,account);
+ const identity=await staffIdentity(f.db,get('/staff',cookie));
+ return {...account,cookie,csrf:identity.csrf,identity};
+}
+const itemUrl=id=>'/staff/work/'+id;
+const act=(f,u,id,action,revision)=>worker.fetch(post(itemUrl(id)+'/transition',{csrf:u.csrf,action,revision:String(revision)},u.cookie),f.env);
+const assign=(f,u,id,assignee,revision)=>worker.fetch(post(itemUrl(id)+'/assign',{csrf:u.csrf,assignee,revision:String(revision)},u.cookie),f.env);
+async function make(f,u,assignee,title='پرونده نمونه',kind='case',summary='شرح نمونه'){
+ const r=await worker.fetch(post('/staff/work/create',{csrf:u.csrf,title,summary,kind,assignee},u.cookie),f.env);
+ assert.equal(r.status,303);
+ return r.headers.get('Location').split('/').pop();
+}
+test('manager creates and assigns a case; operator submits; manager returns and approves',async()=>{
+ const f=fixture();try{
+ const m=await staff(f,'commercial_manager'),o=await staff(f,'commercial_operator');
+ const id=await make(f,m,o.id,'<script>alert(1)</script>','case','شرح محرمانه آزمایشی');
+ const desk=await worker.fetch(get('/staff/work',o.cookie),f.env);
+ assert.equal(desk.status,200);assert.match(await desk.text(),/&lt;script&gt;/);
+ const detail=await worker.fetch(get(itemUrl(id),o.cookie),f.env);
+ const html=await detail.text();
+ assert.match(html,/شرح محرمانه آزمایشی/);assert.doesNotMatch(html,/<script>|sessionDigest|<option/);
+ assert.equal((await act(f,o,id,'submit',1)).status,409);
+ assert.equal((await act(f,o,id,'start',1)).status,303);
+ assert.equal((await act(f,o,id,'start',1)).status,409);
+ assert.equal((await act(f,o,id,'submit',2)).status,303);
+ assert.equal((await act(f,m,id,'return',3)).status,303);
+ assert.equal((await act(f,o,id,'start',4)).status,303);
+ assert.equal((await act(f,o,id,'submit',5)).status,303);
+ assert.equal((await act(f,m,id,'approve',6)).status,303);
+ assert.equal((await act(f,m,id,'return',7)).status,409);
+ const row=f.sql.prepare('SELECT stage,revision FROM staff_work_items WHERE id=?').get(id);
+ assert.equal(row.stage,'approved');assert.equal(row.revision,7);
+ const events=f.sql.prepare('SELECT action,item_revision FROM staff_work_events WHERE item_id=? ORDER BY item_revision').all(id);
+ assert.deepEqual(events.map(e=>e.action),['create','start','submit','return','start','submit','approve']);
+ assert.deepEqual(events.map(e=>e.item_revision),[1,2,3,4,5,6,7]);
+ }finally{f.sql.close();}
+});
+test('row-level isolation: unrelated managers and operators cannot read, mutate or reassign; reassignment revokes old scope',async()=>{
+ const f=fixture();try{
+ const m=await staff(f,'commercial_manager','1'),m2=await staff(f,'commercial_manager','2'),o=await staff(f,'commercial_operator','1'),o2=await staff(f,'commercial_operator','2');
+ const id=await make(f,m,o.id,'FIRST_PRIVATE','task');
+ const other=await make(f,m2,o2.id,'SECOND_PRIVATE','task');
+ assert.doesNotMatch(await (await worker.fetch(get('/staff/work',m.cookie),f.env)).text(),/SECOND_PRIVATE/);
+ for(const u of [m2,o2]){
+  assert.equal((await worker.fetch(get(itemUrl(id),u.cookie),f.env)).status,404);
+  assert.equal((await act(f,u,id,'start',1)).status,409);
+ }
+ assert.equal((await assign(f,m2,id,o2.id,1)).status,409);
+ assert.equal((await act(f,m,other,'approve',1)).status,409);
+ assert.equal((await assign(f,o,id,o2.id,1)).status,403);
+ assert.equal((await act(f,o,id,'start',1)).status,303);
+ assert.equal((await assign(f,m,id,o2.id,2)).status,303);
+ assert.equal((await worker.fetch(get(itemUrl(id),o.cookie),f.env)).status,404);
+ assert.equal((await act(f,o,id,'submit',3)).status,409);
+ assert.doesNotMatch(await (await worker.fetch(get('/staff/work',o.cookie),f.env)).text(),/FIRST_PRIVATE/);
+ const reassigned=await workDetail(f.db,o2.identity,id);
+ assert.equal(reassigned.stage,'assigned');
+ assert.deepEqual(reassigned.history.map(e=>e.action),['reassign']);
+ assert.equal((await assign(f,m,id,o2.id,3)).status,409);
+ assert.equal((await act(f,o2,id,'start',3)).status,303);
+ }finally{f.sql.close();}
+});
+test('non-commercial roles are denied and manager can only assign active operators',async()=>{
+ const f=fixture();try{
+ const m=await staff(f,'commercial_manager'),op=await staff(f,'commercial_operator'),c=await staff(f,'content_manager'),v=await staff(f,'viewer'),finance=await staff(f,'finance_officer');
+ const id=await make(f,m,op.id);
+ for(const u of [c,v,finance]){
+  assert.equal((await worker.fetch(get('/staff/work',u.cookie),f.env)).status,403);
+  assert.equal((await worker.fetch(get(itemUrl(id),u.cookie),f.env)).status,403);
+  assert.equal((await act(f,u,id,'start',1)).status,403);
+ }
+ const payload={title:'test',summary:'test',kind:'task',assignee:c.id};
+ assert.equal((await createWork(f.db,m.identity,payload)).changed,false);
+ assert.equal((await createWork(f.db,op.identity,{...payload,assignee:op.id})).changed,false);
+ await disableStaff(f.db,actor,op.id,2);
+ assert.equal((await createWork(f.db,m.identity,{...payload,assignee:op.id})).changed,false);
+ assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM staff_work_items').get().n,1);
+ }finally{f.sql.close();}
+});
+test('work mutation rechecks session in SQL, denies tampered forms, CSRF, invalid and stale revisions',async()=>{
+ const f=fixture();try{
+ const m=await staff(f,'commercial_manager'),o=await staff(f,'commercial_operator');
+ const id=await make(f,m,o.id);
+ const wrong=await worker.fetch(post(itemUrl(id)+'/transition',{csrf:'a'.repeat(64),action:'start',revision:'1'},o.cookie),f.env);
+ assert.equal(wrong.status,403);
+ assert.equal((await worker.fetch(post(itemUrl(id)+'/transition',{csrf:o.csrf,action:'start',revision:'1',actor_id:m.id},o.cookie),f.env)).status,400);
+ assert.equal((await worker.fetch(post(itemUrl(id)+'/transition',{csrf:o.csrf,action:'start',revision:'1'},o.cookie,{Origin:'https://evil.example'}),f.env)).status,403);
+ assert.equal((await act(f,o,id,'start','999999999999999999999')).status,409);
+ assert.equal((await act(f,o,id,'approve',1)).status,409);
+ assert.equal((await act(f,m,id,'start',1)).status,409);
+ const rotated=await rotateStaffKey(f.db,actor,o.id,2);
+ assert.equal(rotated.changed,true);
+ assert.equal((await transitionWork(f.db,o.identity,id,{action:'start',revision:'1'})).changed,false);
+ assert.deepEqual(await listWork(f.db,o.identity),[]);
+ assert.equal(await workDetail(f.db,o.identity,id),null);
+ assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM staff_work_events').get().n,1);
+ assert.equal((await worker.fetch(get(itemUrl(id),o.cookie),f.env)).headers.get('Location'),'/staff/login');
+ }finally{f.sql.close();}
+});
+test('duplicate concurrent revision can create only one history event; batch rollback preserves record state',async()=>{
+ const f=fixture();try{
+ const m=await staff(f,'commercial_manager'),o=await staff(f,'commercial_operator');
+ const id=await make(f,m,o.id);
+ // Execute SQLite calls synchronously within serialized local batches;
+ // competing requests carry the same revision and only one may commit.
+ const [a,b]=await Promise.all([act(f,o,id,'start',1),act(f,o,id,'start',1)]);
+ assert.deepEqual([a.status,b.status].sort((x,y)=>x-y),[303,409]);
+ f.sql.exec("CREATE TRIGGER reject_work_update BEFORE UPDATE ON staff_work_items BEGIN SELECT RAISE(ABORT,'test failure'); END");
+ assert.equal((await act(f,o,id,'submit',2)).status,503);
+ assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM staff_work_events').get().n,2);
+ assert.equal(f.sql.prepare('SELECT stage FROM staff_work_items WHERE id=?').get(id).stage,'in_progress');
  }finally{f.sql.close();}
 });
