@@ -1,4 +1,4 @@
-import {initializeStaff,listStaff,createStaff,disableStaff} from './admin-accounts.js';
+import {initializeStaff,listStaff,createStaff,disableStaff,activateStaff,rotateStaffKey} from './admin-accounts.js';
 import {activateMembership,changeEnrollment} from './membership-activation.js';
 import {saveShowcase,setShowcaseStatus,showcaseAdmin} from './home-showcase.js';
 import {requestEvidence,issueEvidenceAccess,reviewEvidence,downloadEvidence,requestEvidenceRevision} from './membership-evidence.js';
@@ -132,17 +132,26 @@ export async function admin(request,env){
        if(path==='/admin/users/init'){await initializeStaff(env.CMS_DB,user);return redirect('/admin/users');}
        if(path==='/admin/users/create'){
          const result=await createStaff(env.CMS_DB,user,data);
-         return page('<h1>حساب غیرفعال ایجاد شد</h1><p>کلید فقط همین بار نمایش داده می‌شود. ورود کارکنان هنوز فعال نیست.</p><article><code dir="ltr">'+esc(result.key)+'</code></article><a href="/admin/users">بازگشت</a>',200,{'Referrer-Policy':'no-referrer'},user);
+         return page('<h1>حساب غیرفعال ایجاد شد</h1><p>کلید فقط همین بار نمایش داده می‌شود. ورود کارکنان هنوز فعال نیست.</p><article><code dir="ltr">'+esc(result.key)+'</code></article><a href="/admin/users">بازگشت</a>',200,{'Referrer-Policy':'no-referrer','Cache-Control':'no-store'},user);
        }
-       if(path==='/admin/users/disable'){await disableStaff(env.CMS_DB,user,data.id);return redirect('/admin/users');}
+       if(['/admin/users/activate','/admin/users/disable','/admin/users/rotate'].includes(path)){
+         const revision=revisionNumber(data.revision);
+         if(path.endsWith('/rotate')&&data.confirm_rotate!=='yes')throw new TypeError('Confirmation required');
+         const operation=path.endsWith('/activate')?activateStaff:path.endsWith('/disable')?disableStaff:rotateStaffKey;
+         const result=await operation(env.CMS_DB,user,data.id,revision);
+         if(!result.changed)return page('<h1>تداخل نسخه یا وضعیت نامعتبر</h1><p>فهرست کاربران را دوباره باز کنید.</p><a href="/admin/users">بازگشت</a>',409,{},user);
+         if(result.key)return page('<h1>کلید جدید کارکنان</h1><p>کلید قبلی و تمام نشست‌ها باطل شدند. کلید جدید فقط همین بار نمایش داده می‌شود.</p><article><code dir="ltr">'+esc(result.key)+'</code></article><a href="/admin/users">بازگشت</a>',200,{'Referrer-Policy':'no-referrer','Cache-Control':'no-store'},user);
+         return redirect('/admin/users');
+       }
        return page('<h1>مسیر نامعتبر</h1>',404,{},user);
      }
      if(method!=='GET'||path!=='/admin/users')return page('<h1>مسیر نامعتبر</h1>',404,{},user);
-     const ready=await env.CMS_DB.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('admin_staff','admin_staff_sessions','admin_staff_audit')").first();
-     if(ready.n!==3)return page('<h1>مدیریت کاربران</h1><p>ورود کارکنان غیرفعال است.</p><form method="post" action="/admin/users/init">'+hidden+'<button>آماده‌سازی جداول کاربران</button></form>',200,{},user);
+     const ready=await env.CMS_DB.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('admin_staff','admin_staff_sessions','admin_staff_audit','admin_staff_login_limits')").first();
+     if(ready.n!==4)return page('<h1>مدیریت کاربران</h1><p>ورود کارکنان غیرفعال است.</p><form method="post" action="/admin/users/init">'+hidden+'<button>آماده‌سازی جداول کاربران</button></form>',200,{},user);
      const rows=await listStaff(env.CMS_DB,user);
      const labels={commercial_manager:'مدیر تجاری',commercial_operator:'کارشناس تجاری',content_manager:'مدیر محتوا',finance_officer:'کارشناس مالی',viewer:'ناظر'};
-     return page('<h1>مدیریت کاربران</h1><p class="notice">ورود کارکنان هنوز فعال نیست. حساب‌های جدید غیرفعال هستند.</p><article><h2>ایجاد حساب</h2><form method="post" action="/admin/users/create">'+hidden+'<label>نام<input name="display_name" required maxlength="120"></label><label>ایمیل<input name="email" type="email" required maxlength="254"></label><label>نقش<select name="role">'+Object.entries(labels).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label><button>ایجاد حساب غیرفعال</button></form></article><article><h2>کارکنان (حداکثر ۲۰۰)</h2>'+rows.map(x=>'<div class="track"><div><b>'+esc(x.display_name)+'</b><p>'+esc(x.email)+' · '+esc(labels[x.role]||x.role)+' · '+esc(x.status==='active'?'فعال':'غیرفعال')+'</p></div>'+(x.status==='active'?'<form method="post" action="/admin/users/disable">'+hidden+'<input type="hidden" name="id" value="'+esc(x.id)+'"><button>غیرفعال‌سازی</button></form>':'')+'</div>').join('')+'</article>',200,{},user);
+     const staffControl=(x,action,label)=>'<form method="post" action="/admin/users/'+action+'">'+hidden+'<input type="hidden" name="id" value="'+esc(x.id)+'"><input type="hidden" name="revision" value="'+esc(String(x.revision))+'">'+(action==='rotate'?'<label><input type="checkbox" name="confirm_rotate" value="yes" required> لغو کلید و نشست‌های قبلی را تأیید می‌کنم</label>':'')+'<button>'+label+'</button></form>';
+     return page('<h1>مدیریت کاربران</h1><p class="notice">ورود کارکنان هنوز فعال نیست. فعال‌سازی حساب فقط وضعیت داخلی را تغییر می‌دهد. حساب‌های جدید غیرفعال هستند.</p><article><h2>ایجاد حساب</h2><form method="post" action="/admin/users/create">'+hidden+'<label>نام<input name="display_name" required maxlength="120"></label><label>ایمیل<input name="email" type="email" required maxlength="254"></label><label>نقش<select name="role">'+Object.entries(labels).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label><button>ایجاد حساب غیرفعال</button></form></article><article><h2>کارکنان (حداکثر ۲۰۰)</h2>'+rows.map(x=>'<div class="track"><div><b>'+esc(x.display_name)+'</b><p>'+esc(x.email)+' · '+esc(labels[x.role]||x.role)+' · '+esc(x.status==='active'?'فعال':'غیرفعال')+'</p></div>'+staffControl(x,x.status==='active'?'disable':'activate',x.status==='active'?'غیرفعال‌سازی':'فعال‌سازی')+staffControl(x,'rotate','تعویض کلید و لغو نشست‌ها')+'</div>').join('')+'</article>',200,{},user);
    }
    if(method==='POST'){
      if(path==='/admin/contracts/activate-rights'){
