@@ -1,7 +1,9 @@
 // Standalone preview entry point; the production Worker (index.js) does not
 // import this file. Never bind this preview to the production CMS database.
 import {attemptStaffLogin,staffLoginView} from './admin-staff-login.js';
-import {staffIdentity,logoutStaff} from './admin-staff-auth.js';
+import {staffIdentity,logoutStaff,verifyStaffCsrf} from './admin-staff-auth.js';
+import {canUseWork,validWorkId,listWork,workDetail,assignableOperators,createWork,transitionWork,reassignWork} from './staff-work.js';
+import {workListView,workDetailView} from './staff-work-ui.js';
 
 // No shared administrator views or raw data rows. The only data read for a
 // dashboard are role-specific, explicitly projected, read-only aggregates.
@@ -40,7 +42,7 @@ const headers={
  'X-Robots-Tag':'noindex, nofollow, noarchive',
  'Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 };
-const css='*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#172b36;font-family:Tahoma,Arial,sans-serif;line-height:1.8}main{max-width:1000px;margin:auto;padding:28px 20px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid #d7dfe2;padding:12px 0}h1{font-size:1.65rem;margin:12px 0 4px}p{margin:8px 0}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin:24px 0}.card,article{background:white;border:1px solid #d7dfe2;border-radius:12px;padding:20px}.value{font-size:2.2rem;font-weight:bold;color:#146e6c;display:block}.login{max-width:460px;margin:40px auto}label{display:block;margin:14px 0}input{display:block;width:100%;padding:10px;border:1px solid #95a4ad;border-radius:6px;font:inherit}button{background:#146e6c;color:white;padding:10px 16px;border:0;border-radius:6px;font:inherit;cursor:pointer}a{color:#146e6c}small{color:#52636b}';
+const css='*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#172b36;font-family:Tahoma,Arial,sans-serif;line-height:1.8}main{max-width:1000px;margin:auto;padding:28px 20px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid #d7dfe2;padding:12px 0}h1{font-size:1.65rem;margin:12px 0 4px}p{margin:8px 0}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin:24px 0}.card,article{background:white;border:1px solid #d7dfe2;border-radius:12px;padding:20px}.value{font-size:2.2rem;font-weight:bold;color:#146e6c;display:block}.login{max-width:460px;margin:40px auto}label{display:block;margin:14px 0}input{display:block;width:100%;padding:10px;border:1px solid #95a4ad;border-radius:6px;font:inherit}button{background:#146e6c;color:white;padding:10px 16px;border:0;border-radius:6px;font:inherit;cursor:pointer}a{color:#146e6c}textarea,select{display:block;width:100%;padding:10px;font:inherit}article+article{margin-top:12px}.work-summary{white-space:pre-wrap}article form{margin:12px 0}small{color:#52636b}';
 function response(content,status=200,extra={}){
  return new Response('<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>محیط آزمایشی کارکنان دیبامدیا</title><style>'+css+'</style><main>'+content+'</main></html>',{status,headers:{...headers,...extra}});
 }
@@ -51,16 +53,16 @@ function sameOrigin(request,url){
  return request.method==='POST'&&request.headers.get('Origin')===url.origin&&url.protocol==='https:';
 }
 // Read and bound the stream (Content-Length may be absent or misleading).
-async function readForm(request,keys){
+async function readForm(request,keys,limit=2048){
  if(!/^application\/x-www-form-urlencoded(?:\s*;|$)/i.test(request.headers.get('Content-Type')||''))throw new TypeError('Invalid content type');
  const length=request.headers.get('Content-Length');
- if(length!==null&&(!/^\d+$/.test(length)||Number(length)>2048))throw new TypeError('Invalid body length');
+ if(length!==null&&(!/^\d+$/.test(length)||Number(length)>limit))throw new TypeError('Invalid body length');
  const reader=request.body?.getReader();
  if(!reader)throw new TypeError('Missing body');
  const decoder=new TextDecoder('utf-8',{fatal:true});
  let size=0,value='';
  try{
-  for(;;){const chunk=await reader.read();if(chunk.done)break;size+=chunk.value.byteLength;if(size>2048){await reader.cancel();throw new TypeError('Body too large');}value+=decoder.decode(chunk.value,{stream:true});}
+  for(;;){const chunk=await reader.read();if(chunk.done)break;size+=chunk.value.byteLength;if(size>limit){await reader.cancel();throw new TypeError('Body too large');}value+=decoder.decode(chunk.value,{stream:true});}
   value+=decoder.decode();
  }finally{reader.releaseLock();}
  const data=Object.create(null);
@@ -80,7 +82,7 @@ async function dashboard(db,user){
   if(!Number.isSafeInteger(row?.n)||row.n<0)throw new Error('Invalid aggregate');
   cards.push('<section class="card"><span>'+esc(label)+'</span><strong class="value">'+esc(row.n.toLocaleString('fa-IR'))+'</strong></section>');
  }
- return response('<header><div><strong>دیبامدیا | محیط کار</strong><br><small>'+esc(user.email)+'</small></div><form method="post" action="/staff/logout"><input type="hidden" name="csrf" value="'+esc(user.csrf)+'"><button>خروج</button></form></header><h1>'+esc(spec.title)+'</h1><p>'+esc(spec.description)+'</p><div class="cards">'+cards.join('')+'</div><small>نسخه آزمایشی؛ فقط داده‌های تجمیعی و بدون امکان ویرایش.</small>');
+ return response('<header><div><strong>دیبامدیا | محیط کار</strong><br><small>'+esc(user.email)+'</small></div><form method="post" action="/staff/logout"><input type="hidden" name="csrf" value="'+esc(user.csrf)+'"><button>خروج</button></form></header><h1>'+esc(spec.title)+'</h1><p>'+esc(spec.description)+'</p><div class="cards">'+cards.join('')+'</div>'+(canUseWork(user)?'<p><a href="/staff/work">ورود به کارتابل شخصی</a></p>':'')+'<small>نسخه آزمایشی؛ آمار تجمیعی و کارتابل محدود.</small>');
 }
 export async function staffPreview(request,env){
  const url=new URL(request.url);
@@ -89,7 +91,13 @@ export async function staffPreview(request,env){
  if(env.STAFF_PREVIEW_ENABLED!=='1'||!env.STAFF_PREVIEW_DB||url.protocol!=='https:'||env.STAFF_PREVIEW_ORIGIN!==url.origin)return message('صفحه یافت نشد',404);
  const db=env.STAFF_PREVIEW_DB;
  const path=url.pathname,method=request.method;
- if(!['/staff','/staff/login','/staff/logout'].includes(path)||url.search)return message('صفحه یافت نشد',404);
+ const detailMatch=path.match(/^\/staff\/work\/([0-9a-f-]{36})(?:\/(transition|assign))?$/);
+ const workRoute=path==='/staff/work'||path==='/staff/work/create'||(detailMatch&&validWorkId(detailMatch[1]));
+ if((!['/staff','/staff/login','/staff/logout'].includes(path)&&!workRoute)||url.search)return message('صفحه یافت نشد',404);
+ if(workRoute){
+  const expected=path==='/staff/work/create'||detailMatch?.[2]?'POST':'GET';
+  if(method!==expected)return message('روش نامعتبر',405,{Allow:expected});
+ }
  if((path==='/staff'&&method!=='GET')||(path==='/staff/logout'&&method!=='POST')||(path==='/staff/login'&&!['GET','POST'].includes(method)))return message('روش نامعتبر',405,{Allow:path==='/staff'?'GET':path==='/staff/logout'?'POST':'GET, POST'});
  if(method==='POST'&&!sameOrigin(request,url))return message('درخواست نامعتبر',403);
  try{
@@ -111,6 +119,27 @@ export async function staffPreview(request,env){
    try{data=await readForm(request,['csrf']);}catch{return message('درخواست نامعتبر',400);}
    const ended=await logoutStaff(db,request,data.csrf);
    return ended?redirect('/staff/login',{'Set-Cookie':ended.setCookie}):message('درخواست نامعتبر',403);
+  }
+  if(workRoute){
+   if(!canUseWork(user))return message('دسترسی غیرمجاز',403);
+   const manager=user.role==='commercial_manager';
+   if(path==='/staff/work')return response(workListView(user,await listWork(db,user),manager?await assignableOperators(db,user):[]));
+   if(method==='GET'){
+    const row=await workDetail(db,user,detailMatch[1]);
+    return row?response(workDetailView(user,row,manager?await assignableOperators(db,user):[])):message('پرونده یافت نشد',404);
+   }
+   if((path==='/staff/work/create'||detailMatch?.[2]==='assign')&&!manager)return message('دسترسی غیرمجاز',403);
+   const keys=path==='/staff/work/create'?['csrf','title','summary','kind','assignee']:detailMatch[2]==='assign'?['csrf','revision','assignee']:['csrf','revision','action'];
+   let data;
+   try{data=await readForm(request,keys,8192);}catch{return message('درخواست نامعتبر',400);}
+   if(!await verifyStaffCsrf(request,data.csrf))return message('درخواست نامعتبر',403);
+   if(path==='/staff/work/create'){
+    const result=await createWork(db,user,data);
+    return result.changed?redirect('/staff/work/'+result.id):message('عملیات انجام نشد',409);
+   }
+   // Same response for inaccessible, unknown, stale and invalid mutations.
+   const result=detailMatch[2]==='assign'?await reassignWork(db,user,detailMatch[1],data):await transitionWork(db,user,detailMatch[1],data);
+   return result.changed?redirect('/staff/work/'+detailMatch[1]):message('عملیات انجام نشد',409);
   }
   return await dashboard(db,user);
  }catch{return message('سرویس موقتاً در دسترس نیست',503);}
