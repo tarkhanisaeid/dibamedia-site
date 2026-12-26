@@ -21,6 +21,7 @@ jobs:
       - run: npm --prefix preview ci
       - run: npx --prefix preview playwright install chromium
       - run: npm --prefix preview test
+      - run: node --test tests/staging-seed.test.mjs
   deploy:
     needs: test
     if: github.ref == 'refs/heads/rc3.14-staging' && vars.STAGING_FREE_PLAN_VERIFIED == 'true'
@@ -47,6 +48,10 @@ jobs:
           node --input-type=module -e 'import fs from "node:fs"; fs.writeFileSync("wrangler.staging.json",JSON.stringify({name:"dibamedia-staging",main:"src/staff-preview-worker.js",compatibility_date:"2026-12-01",workers_dev:true,preview_urls:false,vars:{STAFF_PREVIEW_ENABLED:"1",STAFF_PREVIEW_ORIGIN:"https://dibamedia-staging.tarkhani-saeid.workers.dev"},d1_databases:[{binding:"STAFF_PREVIEW_DB",database_name:"dibamedia-staging-db",database_id:process.env.STAGING_DB_ID}]}))'
           npx --yes wrangler@4 d1 list --json --config wrangler.staging.json > /tmp/d1-list.json
           node --input-type=module -e 'import fs from "node:fs"; const rows=JSON.parse(fs.readFileSync("/tmp/d1-list.json")); if(!rows.some(x=>x.name==="dibamedia-staging-db" && x.uuid===process.env.STAGING_DB_ID)) process.exit(1)'
+      - name: Verify initialized synthetic database
+        run: |
+          npx --yes wrangler@4 d1 execute dibamedia-staging-db --remote --config wrangler.staging.json --command="SELECT COUNT(*) AS n FROM admin_staff WHERE email LIKE '%@example.invalid'" --json > /tmp/staging-check.json
+          node --input-type=module -e 'import fs from "node:fs"; const r=JSON.parse(fs.readFileSync("/tmp/staging-check.json")); if(r[0]?.results?.[0]?.n!==7) process.exit(1)'
       - name: Deploy isolated worker
         run: |
           npx --yes wrangler@4 deploy --config wrangler.staging.json
