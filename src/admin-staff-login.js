@@ -32,8 +32,8 @@ export async function attemptStaffLogin(db,request,secret,email,key){
 }
 
 // Template only: this form is not served until the controller is integrated.
-export function staffLoginView(){
- return '<article class="login" dir="rtl" lang="fa"><h1>دیبامدیا | ورود کارکنان</h1><form method="post" action="/staff/login"><label>ایمیل سازمانی<input type="email" name="email" autocomplete="username" maxlength="254" required></label><label>کلید اختصاصی<input type="password" dir="ltr" name="key" autocomplete="current-password" minlength="64" maxlength="64" required></label><button>ورود به محیط کار</button></form><a href="/admin/login">ورود مدیر</a></article>';
+export function staffLoginView({includeAdminLink=true}={}){
+ return '<article class="login" dir="rtl" lang="fa"><h1>دیبامدیا | ورود کارکنان</h1><form method="post" action="/staff/login"><label>ایمیل سازمانی<input type="email" name="email" autocomplete="username" maxlength="254" required></label><label>کلید اختصاصی<input type="password" dir="ltr" name="key" autocomplete="current-password" minlength="64" maxlength="64" required></label><button>ورود به محیط کار</button></form>'+(includeAdminLink?'<a href="/admin/login">ورود مدیر</a>':'')+'</article>';
 }
 const links=[['/admin/tasks','وظایف'],['/admin/inquiries','درخواست‌ها'],['/admin/catalog','کاتالوگ'],['/admin/content','محتوا'],['/admin/history','تاریخچه'],['/admin/media','رسانه']];
 export function staffWorkspaceLinks(actor){
