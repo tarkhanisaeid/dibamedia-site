@@ -1,0 +1,266 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {staffSchema} from '../src/admin-accounts-schema.js';
+import {createStaff,activateStaff,disableStaff,rotateStaffKey} from '../src/admin-accounts.js';
+import worker from '../src/staff-preview-worker.js';
+import {staffIdentity} from '../src/admin-staff-auth.js';
+import {staffWorkSchema} from '../src/staff-work-schema.js';
+import {createWork,listWork,transitionWork,workDetail} from '../src/staff-work.js';
+const origin='https://staff-preview.example';
+const actor={email:'dibamedia-admin',role:'admin'};
+function fixture(){
+ const sql=new DatabaseSync(':memory:');
+ sql.exec('PRAGMA foreign_keys=ON');
+ for(const stmt of [...staffSchema,...staffWorkSchema])sql.exec(stmt);
+ // Minimal tables mirroring the columns observed in production source.
+ sql.exec(`
+ CREATE TABLE ip_catalog(status TEXT, private_notes TEXT);
+ INSERT INTO ip_catalog VALUES('published','CATALOG_SECRET'),('draft','CATALOG_SECRET');
+ CREATE TABLE inquiries(status TEXT,email TEXT);
+ INSERT INTO inquiries VALUES('new','INQUIRY_SECRET'),('closed','INQUIRY_SECRET');
+ CREATE TABLE crm_tasks(stage TEXT,notes TEXT);
+ INSERT INTO crm_tasks VALUES('doing','TASK_SECRET');
+ CREATE TABLE content(draft TEXT,published TEXT);
+ INSERT INTO content VALUES('DRAFT_SECRET','PUBLIC_TEXT'),('DRAFT_SECRET',NULL);
+ CREATE TABLE media(id TEXT,filename TEXT);
+ INSERT INTO media VALUES('1','MEDIA_SECRET');
+ CREATE TABLE crm_contract_installments(amount_minor INTEGER,notes TEXT);
+ INSERT INTO crm_contract_installments VALUES(999999,'FINANCE_SECRET');
+ CREATE TABLE crm_contract_payments(amount_minor INTEGER,notes TEXT);
+ INSERT INTO crm_contract_payments VALUES(123456,'FINANCE_SECRET');
+ CREATE TABLE site_updates(published TEXT,draft TEXT);
+ INSERT INTO site_updates VALUES('NEWS','NEWS_SECRET'),(NULL,'NEWS_SECRET');
+ `);
+ const reads=[];
+ let batchQueue=Promise.resolve();
+ const db={prepare(text){
+  reads.push(text);
+  const statement=(args=[])=>({bind:(...a)=>statement(a),run:async()=>({meta:{changes:Number(sql.prepare(text).run(...args).changes)}}),first:async()=>sql.prepare(text).get(...args)??null,all:async()=>({results:sql.prepare(text).all(...args)})});
+  return statement();
+ },batch(stmts){const operation=batchQueue.then(async()=>{sql.exec('BEGIN');try{const r=[];for(const s of stmts)r.push(await s.run());sql.exec('COMMIT');return r;}catch(e){sql.exec('ROLLBACK');throw e;}});batchQueue=operation.catch(()=>{});return operation;}};
+ const env={STAFF_PREVIEW_ENABLED:'1',STAFF_PREVIEW_ORIGIN:origin,STAFF_PREVIEW_DB:db,STAFF_RATE_KEY:'f'.repeat(64)};
+ return {sql,db,env,reads};
+}
+async function provision(db,role,suffix=''){
+ const email=role+suffix+'@example.org';
+ const account=await createStaff(db,actor,{email,display_name:role,role});
+ await activateStaff(db,actor,account.id,1);
+ return {...account,email};
+}
+const get=(path,cookie='',base=origin)=>new Request(base+path,{headers:cookie?{Cookie:cookie}:{}});
+const post=(path,body,cookie='',extra={})=>new Request(origin+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded','CF-Connecting-IP':'203.0.113.7',...(cookie?{Cookie:cookie}:{}),...extra},body:typeof body==='string'?body:new URLSearchParams(body)});
+async function login(env,account){
+ const r=await worker.fetch(post('/staff/login',{email:account.email,key:account.key}),env);
+ assert.equal(r.status,303);assert.equal(r.headers.get('Location'),'/staff');
+ return r.headers.get('Set-Cookie').split(';')[0];
+}
+test('preview is off by default, bound to exact origin and independent DB, refuses unknown routes',async()=>{
+ const f=fixture();try{
+ for(const env of [{...f.env,STAFF_PREVIEW_ENABLED:undefined},{...f.env,STAFF_PREVIEW_DB:undefined,CMS_DB:f.db},{...f.env,STAFF_PREVIEW_ORIGIN:'https://wrong.example'}]){
+  assert.equal((await worker.fetch(get('/staff/login'),env)).status,404);
+ }
+ assert.equal((await worker.fetch(get('/staff/login','','http://staff-preview.example'),f.env)).status,404);
+ for(const path of ['/admin','/admin/users','/staff/','/staff/login/','/staff/media','/staff?role=admin','/staff?x=1']){
+  assert.equal((await worker.fetch(get(path),f.env)).status,404);
+ }
+ assert.equal(f.reads.length,0);
+ }finally{f.sql.close();}
+});
+test('login rejects cross-origin, malformed, duplicate, oversized and query-injected fields',async()=>{
+ const f=fixture();try{
+ assert.equal((await worker.fetch(post('/staff/login',{email:'x',key:'x'},'',{Origin:'https://evil.example'}),f.env)).status,403);
+ for(const body of ['email=a&email=b&key=x','email=a&key=x&role=admin','email=a','email='+('x'.repeat(2200))+'&key=x']){
+  assert.equal((await worker.fetch(post('/staff/login',body),f.env)).status,400);
+ }
+ assert.equal((await worker.fetch(post('/staff/login','email=a&key=x','',{'Content-Type':'text/plain'}),f.env)).status,400);
+ assert.equal(f.reads.length,0);
+ }finally{f.sql.close();}
+});
+test('all five roles receive distinct aggregate-only dashboards and no administrator view',async()=>{
+ const f=fixture();try{
+ const roles={
+  commercial_manager:['مدیر تجاری','آثار منتشرنشده',['ip_catalog']],
+  commercial_operator:['کارشناس تجاری','کارهای باز',['inquiries','crm_tasks']],
+  content_manager:['مدیر محتوا','رسانه‌های ثبت‌شده',['content','media']],
+  finance_officer:['کارشناس مالی','پرداخت‌های ثبت‌شده',['crm_contract_installments','crm_contract_payments']],
+  viewer:['ناظر','خبرهای منتشرشده',['ip_catalog','site_updates']]
+ };
+ for(const [role,[title,label,allowed]] of Object.entries(roles)){
+  const a=await provision(f.db,role);
+  const cookie=await login(f.env,a); f.reads.length=0;
+  const r=await worker.fetch(get('/staff',cookie),f.env);
+  assert.equal(r.status,200);assert.match(r.headers.get('Cache-Control'),/no-store/);
+  assert.match(r.headers.get('Content-Security-Policy'),/frame-ancestors 'none'/);
+  const body=await r.text();
+  assert.ok(body.includes(title));assert.ok(body.includes(label));
+  assert.doesNotMatch(body,/SECRET|999999|123456|\/admin\//);
+  const dashboardReads=f.reads.filter(x=>x.startsWith('SELECT COUNT(*) n FROM '));
+  assert.ok(dashboardReads.length>=2);
+  assert.ok(dashboardReads.every(x=>allowed.includes(x.match(/FROM (\w+)/)[1])));
+  if(role==='viewer')assert.ok(dashboardReads.every(x=>x.includes('published')));
+  assert.equal((await worker.fetch(post('/staff',{role:'admin'},cookie),f.env)).status,405);
+  assert.equal((await worker.fetch(get('/admin/users',cookie),f.env)).status,404);
+ }
+ }finally{f.sql.close();}
+});
+test('session and CSRF are enforced end-to-end; admin cookie does not grant access',async()=>{
+ const f=fixture();try{
+ assert.equal((await worker.fetch(get('/staff'),f.env)).headers.get('Location'),'/staff/login');
+ assert.equal((await worker.fetch(get('/staff','__Host-diba_admin='+'a'.repeat(64)),f.env)).headers.get('Location'),'/staff/login');
+ const a=await provision(f.db,'content_manager');
+ const cookie=await login(f.env,a);
+ const html=await (await worker.fetch(get('/staff',cookie),f.env)).text();
+ const csrf=html.match(/name="csrf" value="([a-f0-9]{64})"/)[1];
+ assert.equal((await worker.fetch(get('/staff/logout',cookie),f.env)).status,405);
+ assert.equal((await worker.fetch(post('/staff/logout',{csrf},cookie,{Origin:'https://evil.example'}),f.env)).status,403);
+ assert.equal((await worker.fetch(post('/staff/logout',{csrf:'a'.repeat(64)},cookie),f.env)).status,403);
+ const out=await worker.fetch(post('/staff/logout',{csrf},cookie),f.env);
+ assert.equal(out.status,303);assert.match(out.headers.get('Set-Cookie'),/Max-Age=0/);
+ assert.equal((await worker.fetch(get('/staff',cookie),f.env)).headers.get('Location'),'/staff/login');
+ const cookie2=await login(f.env,a);await disableStaff(f.db,actor,a.id,2);
+ assert.equal((await worker.fetch(get('/staff',cookie2),f.env)).headers.get('Location'),'/staff/login');
+ }finally{f.sql.close();}
+});
+test('missing rate secret and database errors fail closed without internal data',async()=>{
+ const f=fixture();try{
+ const a=await provision(f.db,'finance_officer');
+ const fail=await worker.fetch(post('/staff/login',{email:a.email,key:a.key}),{...f.env,STAFF_RATE_KEY:''});
+ assert.equal(fail.status,503);assert.equal(fail.headers.get('Set-Cookie'),null);
+ const cookie=await login(f.env,a);
+ f.sql.exec('DROP TABLE crm_contract_payments');
+ const r=await worker.fetch(get('/staff',cookie),f.env);
+ assert.equal(r.status,503);assert.doesNotMatch(await r.text(),/crm_contract_payments|SQLITE|FINANCE_SECRET/);
+ }finally{f.sql.close();}
+});
+test('HTTP handler enforces rate limit and expired sessions cannot open dashboard',async()=>{
+ const f=fixture();try{
+ const a=await provision(f.db,'viewer');
+ const cookie=await login(f.env,a);
+ f.sql.exec("UPDATE admin_staff_sessions SET expires_at=datetime('now','-1 second')");
+ assert.equal((await worker.fetch(get('/staff',cookie),f.env)).headers.get('Location'),'/staff/login');
+ for(let i=0;i<9;i++){
+  const r=await worker.fetch(post('/staff/login',{email:a.email,key:'0'.repeat(64)}),f.env);
+  assert.equal(r.status,403);assert.equal(r.headers.get('Set-Cookie'),null);
+ }
+ const blocked=await worker.fetch(post('/staff/login',{email:a.email,key:a.key}),f.env);
+ assert.equal(blocked.status,429);assert.ok(Number(blocked.headers.get('Retry-After'))>=1);
+ assert.equal(blocked.headers.get('Set-Cookie'),null);
+ }finally{f.sql.close();}
+});
+
+async function staff(f,role,suffix=''){
+ const account=await provision(f.db,role,suffix);
+ const cookie=await login(f.env,account);
+ const identity=await staffIdentity(f.db,get('/staff',cookie));
+ return {...account,cookie,csrf:identity.csrf,identity};
+}
+const itemUrl=id=>'/staff/work/'+id;
+const act=(f,u,id,action,revision)=>worker.fetch(post(itemUrl(id)+'/transition',{csrf:u.csrf,action,revision:String(revision)},u.cookie),f.env);
+const assign=(f,u,id,assignee,revision)=>worker.fetch(post(itemUrl(id)+'/assign',{csrf:u.csrf,assignee,revision:String(revision)},u.cookie),f.env);
+async function make(f,u,assignee,title='پرونده نمونه',kind='case',summary='شرح نمونه'){
+ const r=await worker.fetch(post('/staff/work/create',{csrf:u.csrf,title,summary,kind,assignee},u.cookie),f.env);
+ assert.equal(r.status,303);
+ return r.headers.get('Location').split('/').pop();
+}
+test('manager creates and assigns a case; operator submits; manager returns and approves',async()=>{
+ const f=fixture();try{
+ const m=await staff(f,'commercial_manager'),o=await staff(f,'commercial_operator');
+ const id=await make(f,m,o.id,'<script>alert(1)</script>','case','شرح محرمانه آزمایشی');
+ const desk=await worker.fetch(get('/staff/work',o.cookie),f.env);
+ assert.equal(desk.status,200);assert.match(await desk.text(),/&lt;script&gt;/);
+ const detail=await worker.fetch(get(itemUrl(id),o.cookie),f.env);
+ const html=await detail.text();
+ assert.match(html,/شرح محرمانه آزمایشی/);assert.doesNotMatch(html,/<script>|sessionDigest|<option/);
+ assert.equal((await act(f,o,id,'submit',1)).status,409);
+ assert.equal((await act(f,o,id,'start',1)).status,303);
+ assert.equal((await act(f,o,id,'start',1)).status,409);
+ assert.equal((await act(f,o,id,'submit',2)).status,303);
+ assert.equal((await act(f,m,id,'return',3)).status,303);
+ assert.equal((await act(f,o,id,'start',4)).status,303);
+ assert.equal((await act(f,o,id,'submit',5)).status,303);
+ assert.equal((await act(f,m,id,'approve',6)).status,303);
+ assert.equal((await act(f,m,id,'return',7)).status,409);
+ const row=f.sql.prepare('SELECT stage,revision FROM staff_work_items WHERE id=?').get(id);
+ assert.equal(row.stage,'approved');assert.equal(row.revision,7);
+ const events=f.sql.prepare('SELECT action,item_revision FROM staff_work_events WHERE item_id=? ORDER BY item_revision').all(id);
+ assert.deepEqual(events.map(e=>e.action),['create','start','submit','return','start','submit','approve']);
+ assert.deepEqual(events.map(e=>e.item_revision),[1,2,3,4,5,6,7]);
+ }finally{f.sql.close();}
+});
+test('row-level isolation: unrelated managers and operators cannot read, mutate or reassign; reassignment revokes old scope',async()=>{
+ const f=fixture();try{
+ const m=await staff(f,'commercial_manager','1'),m2=await staff(f,'commercial_manager','2'),o=await staff(f,'commercial_operator','1'),o2=await staff(f,'commercial_operator','2');
+ const id=await make(f,m,o.id,'FIRST_PRIVATE','task');
+ const other=await make(f,m2,o2.id,'SECOND_PRIVATE','task');
+ assert.doesNotMatch(await (await worker.fetch(get('/staff/work',m.cookie),f.env)).text(),/SECOND_PRIVATE/);
+ for(const u of [m2,o2]){
+  assert.equal((await worker.fetch(get(itemUrl(id),u.cookie),f.env)).status,404);
+  assert.equal((await act(f,u,id,'start',1)).status,409);
+ }
+ assert.equal((await assign(f,m2,id,o2.id,1)).status,409);
+ assert.equal((await act(f,m,other,'approve',1)).status,409);
+ assert.equal((await assign(f,o,id,o2.id,1)).status,403);
+ assert.equal((await act(f,o,id,'start',1)).status,303);
+ assert.equal((await assign(f,m,id,o2.id,2)).status,303);
+ assert.equal((await worker.fetch(get(itemUrl(id),o.cookie),f.env)).status,404);
+ assert.equal((await act(f,o,id,'submit',3)).status,409);
+ assert.doesNotMatch(await (await worker.fetch(get('/staff/work',o.cookie),f.env)).text(),/FIRST_PRIVATE/);
+ const reassigned=await workDetail(f.db,o2.identity,id);
+ assert.equal(reassigned.stage,'assigned');
+ assert.deepEqual(reassigned.history.map(e=>e.action),['reassign']);
+ assert.equal((await assign(f,m,id,o2.id,3)).status,409);
+ assert.equal((await act(f,o2,id,'start',3)).status,303);
+ }finally{f.sql.close();}
+});
+test('non-commercial roles are denied and manager can only assign active operators',async()=>{
+ const f=fixture();try{
+ const m=await staff(f,'commercial_manager'),op=await staff(f,'commercial_operator'),c=await staff(f,'content_manager'),v=await staff(f,'viewer'),finance=await staff(f,'finance_officer');
+ const id=await make(f,m,op.id);
+ for(const u of [c,v,finance]){
+  assert.equal((await worker.fetch(get('/staff/work',u.cookie),f.env)).status,403);
+  assert.equal((await worker.fetch(get(itemUrl(id),u.cookie),f.env)).status,403);
+  assert.equal((await act(f,u,id,'start',1)).status,403);
+ }
+ const payload={title:'test',summary:'test',kind:'task',assignee:c.id};
+ assert.equal((await createWork(f.db,m.identity,payload)).changed,false);
+ assert.equal((await createWork(f.db,op.identity,{...payload,assignee:op.id})).changed,false);
+ await disableStaff(f.db,actor,op.id,2);
+ assert.equal((await createWork(f.db,m.identity,{...payload,assignee:op.id})).changed,false);
+ assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM staff_work_items').get().n,1);
+ }finally{f.sql.close();}
+});
+test('work mutation rechecks session in SQL, denies tampered forms, CSRF, invalid and stale revisions',async()=>{
+ const f=fixture();try{
+ const m=await staff(f,'commercial_manager'),o=await staff(f,'commercial_operator');
+ const id=await make(f,m,o.id);
+ const wrong=await worker.fetch(post(itemUrl(id)+'/transition',{csrf:'a'.repeat(64),action:'start',revision:'1'},o.cookie),f.env);
+ assert.equal(wrong.status,403);
+ assert.equal((await worker.fetch(post(itemUrl(id)+'/transition',{csrf:o.csrf,action:'start',revision:'1',actor_id:m.id},o.cookie),f.env)).status,400);
+ assert.equal((await worker.fetch(post(itemUrl(id)+'/transition',{csrf:o.csrf,action:'start',revision:'1'},o.cookie,{Origin:'https://evil.example'}),f.env)).status,403);
+ assert.equal((await act(f,o,id,'start','999999999999999999999')).status,409);
+ assert.equal((await act(f,o,id,'approve',1)).status,409);
+ assert.equal((await act(f,m,id,'start',1)).status,409);
+ const rotated=await rotateStaffKey(f.db,actor,o.id,2);
+ assert.equal(rotated.changed,true);
+ assert.equal((await transitionWork(f.db,o.identity,id,{action:'start',revision:'1'})).changed,false);
+ assert.deepEqual(await listWork(f.db,o.identity),[]);
+ assert.equal(await workDetail(f.db,o.identity,id),null);
+ assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM staff_work_events').get().n,1);
+ assert.equal((await worker.fetch(get(itemUrl(id),o.cookie),f.env)).headers.get('Location'),'/staff/login');
+ }finally{f.sql.close();}
+});
+test('duplicate concurrent revision can create only one history event; batch rollback preserves record state',async()=>{
+ const f=fixture();try{
+ const m=await staff(f,'commercial_manager'),o=await staff(f,'commercial_operator');
+ const id=await make(f,m,o.id);
+ // Execute SQLite calls synchronously within serialized local batches;
+ // competing requests carry the same revision and only one may commit.
+ const [a,b]=await Promise.all([act(f,o,id,'start',1),act(f,o,id,'start',1)]);
+ assert.deepEqual([a.status,b.status].sort((x,y)=>x-y),[303,409]);
+ f.sql.exec("CREATE TRIGGER reject_work_update BEFORE UPDATE ON staff_work_items BEGIN SELECT RAISE(ABORT,'test failure'); END");
+ assert.equal((await act(f,o,id,'submit',2)).status,503);
+ assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM staff_work_events').get().n,2);
+ assert.equal(f.sql.prepare('SELECT stage FROM staff_work_items WHERE id=?').get(id).stage,'in_progress');
+ }finally{f.sql.close();}
+});

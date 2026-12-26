@@ -1,0 +1,19 @@
+{
+  "name": "dibamedia-staff-preview-tests",
+  "version": "3.13.0",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=24"},
+  "scripts": {
+    "test": "cd .. && node --test tests/admin-staff-auth.test.mjs tests/staff-preview-worker.test.mjs tests/staff-https.test.mjs tests/staff-miniflare.test.mjs tests/staff-browser.test.mjs",
+    "test:core": "cd .. && node --test tests/admin-staff-auth.test.mjs tests/staff-preview-worker.test.mjs tests/staff-https.test.mjs",
+    "serve": "node staff-local.mjs"
+  },
+  "devDependencies": {
+    "miniflare": "4.20260730.0",
+    "playwright": "1.62.1"
+  },
+  "optionalDependencies": {
+    "@sparticuz/chromium": "158.0.1"
+  }
+}

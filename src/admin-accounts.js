@@ -19,7 +19,30 @@ export async function createStaff(db,actor,input){
  await db.batch([db.prepare("INSERT INTO admin_staff(id,email,display_name,role,credential_digest) VALUES(?,?,?,?,?)").bind(id,email,name,role,hash),db.prepare("INSERT INTO admin_staff_audit(id,actor_id,action,target_id) VALUES(?,?,?,?)").bind(crypto.randomUUID(),actor.email,'create_disabled',id)]);
  return {id,key};
 }
-export async function disableStaff(db,actor,id){
+// All lifecycle writes are administrator-only and use optimistic revisions.
+async function changeStaff(db,actor,id,revision,action){
  requireAdmin(actor);
- await db.batch([db.prepare("UPDATE admin_staff SET status='disabled',revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(id),db.prepare("UPDATE admin_staff_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE staff_id=? AND revoked_at IS NULL").bind(id),db.prepare("INSERT INTO admin_staff_audit(id,actor_id,action,target_id) SELECT ?,?,'disable',id FROM admin_staff WHERE id=?").bind(crypto.randomUUID(),actor.email,id)]);
+ if(typeof id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)||!Number.isSafeInteger(revision)||revision<1)throw new TypeError('Invalid staff revision');
+ const changes={
+  activate:{where:" AND status='disabled'",set:"status='active'"},
+  disable:{where:" AND status='active'",set:"status='disabled'"},
+  rotate_key:{where:'',set:'credential_digest=?'}
+ };
+ const spec=changes[action];
+ if(!spec)throw new TypeError('Invalid staff action');
+ const auditId=crypto.randomUUID();
+ const key=action==='rotate_key'?hex(crypto.getRandomValues(new Uint8Array(32))):null;
+ const hash=key?await digest(key):null;
+ // The audit row is a transaction-local marker for an exact revision match.
+ const marker='EXISTS (SELECT 1 FROM admin_staff_audit WHERE id=? AND target_id=?)';
+ const result=await db.batch([
+  db.prepare("INSERT INTO admin_staff_audit(id,actor_id,action,target_id) SELECT ?,?,?,id FROM admin_staff WHERE id=? AND revision=?"+spec.where).bind(auditId,actor.email,action,id,revision),
+  db.prepare("UPDATE admin_staff SET "+spec.set+",revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=? AND "+marker).bind(...(key?[hash]:[]),id,revision,auditId,id),
+  db.prepare("UPDATE admin_staff_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE staff_id=? AND revoked_at IS NULL AND "+marker).bind(id,auditId,id)
+ ]);
+ if(result[1]?.meta?.changes!==1)return {changed:false};
+ return key?{changed:true,key}:{changed:true};
 }
+export const activateStaff=(db,actor,id,revision)=>changeStaff(db,actor,id,revision,'activate');
+export const disableStaff=(db,actor,id,revision)=>changeStaff(db,actor,id,revision,'disable');
+export const rotateStaffKey=(db,actor,id,revision)=>changeStaff(db,actor,id,revision,'rotate_key');
