@@ -1,5 +1,6 @@
 // Standalone preview entry point; the production Worker (index.js) does not
 // import this file. Never bind this preview to the production CMS database.
+import {isManagementPath,manageStaging} from './staff-staging-management.js';
 import {attemptStaffLogin,staffLoginView} from './admin-staff-login.js';
 import {staffIdentity,logoutStaff,verifyStaffCsrf} from './admin-staff-auth.js';
 import {canUseWork,validWorkId,listWork,workDetail,assignableOperators,createWork,transitionWork,reassignWork} from './staff-work.js';
@@ -91,6 +92,7 @@ export async function staffPreview(request,env){
  if(env.STAFF_PREVIEW_ENABLED!=='1'||!env.STAFF_PREVIEW_DB||url.protocol!=='https:'||env.STAFF_PREVIEW_ORIGIN!==url.origin)return message('صفحه یافت نشد',404);
  const db=env.STAFF_PREVIEW_DB;
  const path=url.pathname,method=request.method;
+ if(isManagementPath(path))return manageStaging(request,env,{response,message,redirect,readForm,esc});
  const detailMatch=path.match(/^\/staff\/work\/([0-9a-f-]{36})(?:\/(transition|assign))?$/);
  const workRoute=path==='/staff/work'||path==='/staff/work/create'||(detailMatch&&validWorkId(detailMatch[1]));
  if((!['/staff','/staff/login','/staff/logout'].includes(path)&&!workRoute)||url.search)return message('صفحه یافت نشد',404);

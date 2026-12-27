@@ -264,3 +264,58 @@ test('duplicate concurrent revision can create only one history event; batch rol
  assert.equal(f.sql.prepare('SELECT stage FROM staff_work_items WHERE id=?').get(id).stage,'in_progress');
  }finally{f.sql.close();}
 });
+
+test('RC3.16 official staging management: fail closed, lifecycle, CSRF and staff role isolation',async()=>{
+ const f=fixture(),base='/staff/manage',adminKey=Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex');
+ try{
+  assert.equal((await worker.fetch(get(base),f.env)).status,404);
+  assert.equal((await worker.fetch(get(base),{...f.env,CMS_ADMIN_KEY:adminKey})).status,404);
+  const env={...f.env,STAFF_STAGING_ADMIN_KEY:adminKey};
+  assert.equal((await worker.fetch(get(base),{...env,CMS_DB:f.db})).status,404);
+  assert.equal((await worker.fetch(get(base),{...env,STAFF_STAGING_ADMIN_KEY:env.STAFF_RATE_KEY})).status,404);
+  assert.equal((await worker.fetch(get(base,'','https://foreign.example'),env)).status,404);
+  assert.equal((await worker.fetch(get('/admin/users'),env)).status,404);
+  assert.equal((await worker.fetch(get(base),env)).status,200);
+  assert.equal((await worker.fetch(post(base+'/login',{key:adminKey},'',{Origin:'https://foreign.example'}),env)).status,403);
+  assert.equal((await worker.fetch(post(base+'/login',{key:'0'.repeat(64)}),env)).status,403);
+  assert.equal((await worker.fetch(post(base+'/create',{csrf:'0'.repeat(64),email:'test@example.invalid',display_name:'test',role:'viewer'}),env)).status,403);
+  const signed=await worker.fetch(post(base+'/login',{key:adminKey}),env);
+  assert.equal(signed.status,303);
+  const ac=signed.headers.get('Set-Cookie').split(';')[0];
+  const list=await worker.fetch(get(base,ac),env);
+  assert.equal(list.status,200);
+  assert.match(list.headers.get('Cache-Control'),/no-store/);
+  const csrf=(await list.text()).match(/name="csrf" value="([a-f0-9]{64})"/)[1];
+  const create=(email,token=csrf)=>worker.fetch(post(base+'/create',{csrf:token,email,display_name:'Test',role:'commercial_manager'},ac),env);
+  assert.equal((await create('test@example.org')).status,400);
+  assert.equal((await create('test@example.invalid','0'.repeat(64))).status,403);
+  const created=await create('test@example.invalid');
+  assert.equal(created.status,200);
+  const key=(await created.text()).match(/<code dir="ltr">([a-f0-9]{64})<\/code>/)[1];
+  const row=f.sql.prepare("SELECT id,status,revision FROM admin_staff WHERE email='test@example.invalid'").get();
+  assert.equal(row.status,'disabled');
+  assert.equal((await worker.fetch(post('/staff/login',{email:'test@example.invalid',key}),env)).status,403);
+  const mutate=(action,revision,extra={})=>worker.fetch(post(base+'/'+action,{csrf,id:row.id,revision:String(revision),...extra},ac),env);
+  assert.equal((await mutate('activate',1)).status,303);
+  assert.equal((await mutate('activate',1)).status,409);
+  const staff=await login(env,{email:'test@example.invalid',key});
+  assert.equal((await worker.fetch(get('/staff/work',staff),env)).status,200);
+  assert.equal((await worker.fetch(get(base,staff),env)).status,200);
+  assert.equal((await worker.fetch(post(base+'/disable',{csrf,id:row.id,revision:'2'},staff),env)).status,403);
+  assert.equal((await worker.fetch(get('/staff/work',ac),env)).status,303);
+  const rotate=await mutate('rotate',2,{confirm_rotate:'yes'});
+  assert.equal(rotate.status,200);
+  const key2=(await rotate.text()).match(/<code dir="ltr">([a-f0-9]{64})<\/code>/)[1];
+  assert.notEqual(key,key2);
+  assert.equal((await worker.fetch(get('/staff/work',staff),env)).status,303);
+  assert.equal((await worker.fetch(post('/staff/login',{email:'test@example.invalid',key}),env)).status,403);
+  const fresh=await login(env,{email:'test@example.invalid',key:key2});
+  assert.equal((await mutate('disable',3)).status,303);
+  assert.equal((await worker.fetch(get('/staff/work',fresh),env)).status,303);
+  assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM admin_staff_audit').get().n,4);
+  const outsider=await createStaff(f.db,actor,{email:'real@example.org',display_name:'Other',role:'viewer'});
+  assert.equal((await worker.fetch(post(base+'/activate',{csrf,id:outsider.id,revision:'1'},ac),env)).status,404);
+  assert.doesNotMatch(await (await worker.fetch(get(base,ac),env)).text(),/real@example.org|credential_digest/);
+  assert.equal((await worker.fetch(post(base+'/logout',{csrf},ac),env)).status,303);
+ }finally{f.sql.close();}
+});
