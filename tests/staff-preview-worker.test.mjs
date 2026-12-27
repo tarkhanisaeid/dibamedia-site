@@ -61,7 +61,7 @@ test('preview is off by default, bound to exact origin and independent DB, refus
   assert.equal((await worker.fetch(get('/staff/login'),env)).status,404);
  }
  assert.equal((await worker.fetch(get('/staff/login','','http://staff-preview.example'),f.env)).status,404);
- for(const path of ['/admin','/admin/users','/staff/','/staff/login/','/staff/media','/staff?role=admin','/staff?x=1']){
+ for(const path of ['/admin','/admin/users','/staff/media','/staff?role=admin','/staff?x=1']){
   assert.equal((await worker.fetch(get(path),f.env)).status,404);
  }
  assert.equal(f.reads.length,0);
@@ -317,5 +317,20 @@ test('RC3.16 official staging management: fail closed, lifecycle, CSRF and staff
   assert.equal((await worker.fetch(post(base+'/activate',{csrf,id:outsider.id,revision:'1'},ac),env)).status,404);
   assert.doesNotMatch(await (await worker.fetch(get(base,ac),env)).text(),/real@example.org|credential_digest/);
   assert.equal((await worker.fetch(post(base+'/logout',{csrf},ac),env)).status,303);
+ }finally{f.sql.close();}
+});
+
+test('staging root and canonical GET links redirect without touching data; other requests stay closed',async()=>{
+ const f=fixture();try{
+ for(const [path,location] of [['/','/staff/login'],['/staff/login/','/staff/login'],['/staff/','/staff']]){
+  const r=await worker.fetch(get(path),f.env);
+  assert.equal(r.status,303);assert.equal(r.headers.get('Location'),location);
+  assert.equal((await worker.fetch(post(path,{}),f.env)).status,404);
+  assert.equal((await worker.fetch(get(path+'?x=1'),f.env)).status,404);
+  assert.equal((await worker.fetch(get(path,'','https://foreign.example'),f.env)).status,404);
+ }
+ assert.equal((await worker.fetch(get('/staff/manage'),f.env)).status,404);
+ assert.equal((await worker.fetch(get('/staff/login'),f.env)).status,200);
+ assert.equal(f.reads.length,0);
  }finally{f.sql.close();}
 });
