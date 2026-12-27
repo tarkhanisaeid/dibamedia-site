@@ -92,6 +92,9 @@ export async function staffPreview(request,env){
  if(env.STAFF_PREVIEW_ENABLED!=='1'||!env.STAFF_PREVIEW_DB||url.protocol!=='https:'||env.STAFF_PREVIEW_ORIGIN!==url.origin)return message('صفحه یافت نشد',404);
  const db=env.STAFF_PREVIEW_DB;
  const path=url.pathname,method=request.method;
+ // ChatGPT may append this exact referral parameter to links. Strip it only
+ // from public GET entry points; all other query/origin/auth guards stay closed.
+ if(method==='GET'&&url.search==='?utm_source=chatgpt.com'&&['/','/staff/login','/staff/login/'].includes(path))return redirect('/staff/login');
  // Canonical, read-only entry links; preserve all origin and query guards.
  if(method==='GET'&&!url.search){
   if(path==='/'||path==='/staff/login/')return redirect('/staff/login');
