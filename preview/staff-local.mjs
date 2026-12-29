@@ -11,6 +11,8 @@ import {pathToFileURL} from 'node:url';
 import worker from '../src/staff-preview-worker.js';
 import {staffSchema} from '../src/admin-accounts-schema.js';
 import {staffWorkSchema} from '../src/staff-work-schema.js';
+import {recordsSchema} from '../src/staff-records.js';
+import {projectSchema} from '../src/staff-project.js';
 import {createStaff,activateStaff} from '../src/admin-accounts.js';
 
 export const syntheticDashboardSql=`
@@ -35,7 +37,7 @@ const actor={email:'dibamedia-admin',role:'admin'};
 export function createLocalDatabase(){
  const sqlite=new DatabaseSync(':memory:');
  sqlite.exec('PRAGMA foreign_keys=ON');
- for(const ddl of [...staffSchema,...staffWorkSchema])sqlite.exec(ddl);
+ for(const ddl of [...staffSchema,...staffWorkSchema,...recordsSchema,...projectSchema])sqlite.exec(ddl);
  // Intentionally minimal, synthetic dashboard tables; never copies production.
  sqlite.exec(syntheticDashboardSql);
  const execute=Symbol('executeLocalD1');
@@ -111,3 +113,4 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const close=async()=>{await local.close();process.exit(0);};
  process.once('SIGINT',close);process.once('SIGTERM',close);
 }
+

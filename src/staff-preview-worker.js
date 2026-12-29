@@ -5,7 +5,8 @@ import {attemptStaffLogin,staffLoginView} from './admin-staff-login.js';
 import {staffIdentity,logoutStaff,verifyStaffCsrf} from './admin-staff-auth.js';
 import {canUseWork,validWorkId,workSummary,listWork,workDetail,assignableOperators,createWork,transitionWork,reassignWork} from './staff-work.js';
 import {workListView,workDetailView} from './staff-work-ui.js';
-import {canReadRecords,recordsLinks,recordsView,createRecord,transitionRecord} from './staff-records.js';
+import {canReadRecords,recordsLinks,recordsView,createRecord,transitionRecord,recordDashboard} from './staff-records.js';
+import {staffProjectView,maySeeProject} from './staff-project.js';
 
 // No shared administrator views or raw data rows. The only data read for a
 // dashboard are role-specific, explicitly projected, read-only aggregates.
@@ -89,8 +90,10 @@ async function dashboard(db,user){
   const labels={assigned:'تخصیص‌یافته',in_progress:'در حال انجام',submitted:'ارسال‌شده برای بررسی',approved:'تأییدشده'};
   cards.push(...Object.entries(counts).map(([stage,n])=>'<section class="card" data-work-stage="'+stage+'"><span>'+labels[stage]+'</span><strong class="value">'+esc(n.toLocaleString('fa-IR'))+'</strong></section>'));
  }
+ const scoped=await recordDashboard(db,user);
+ const project=await staffProjectView(db,user);
  const publicDocs='<p><a href="https://dibamedia-site.tarkhani-saeid.workers.dev/documents/" rel="noreferrer">اسناد عمومی، راهبرد و شرایط عضویت</a></p>';
- return response('<header><div><strong>دیبامدیا | محیط کار</strong><br><small>'+esc(user.email)+'</small></div><form method="post" action="/staff/logout"><input type="hidden" name="csrf" value="'+esc(user.csrf)+'"><button>خروج</button></form></header><h1>'+esc(spec.title)+'</h1><p>'+esc(spec.description)+'</p><div class="cards">'+cards.join('')+'</div>'+(canUseWork(user)?'<p><a href="/staff/work">ورود به کارتابل شخصی</a></p>':'') +'<p>'+recordsLinks(user)+'</p>'+publicDocs+'<small>آمار و پرونده‌های مجاز؛ داده‌ها فقط در staging ثبت می‌شوند.</small>');
+ return response('<header><div><strong>دیبامدیا | محیط کار</strong><br><small>'+esc(user.email)+'</small></div><form method="post" action="/staff/logout"><input type="hidden" name="csrf" value="'+esc(user.csrf)+'"><button>خروج</button></form></header><h1>'+esc(spec.title)+'</h1><p>'+esc(spec.description)+'</p><small>شمارش داده‌های آزمایشی؛ نه آمار سایت اصلی</small><div class="cards">'+cards.join('')+'</div>'+scoped+(canUseWork(user)?'<p><a href="/staff/work">ورود به کارتابل شخصی</a></p>':'') +'<p>'+recordsLinks(user)+'</p>' +publicDocs+project+(maySeeProject(user)?'<p><a href="/staff/project">همه گزارش‌های پروژه</a></p>':'')+'<small>آمار و پرونده‌های مجاز؛ داده‌ها فقط در staging ثبت می‌شوند.</small>');
 }
 export async function staffPreview(request,env){
  const url=new URL(request.url);
@@ -111,7 +114,8 @@ export async function staffPreview(request,env){
  const recordMatch=path.match(/^\/staff\/records\/(members|contracts|catalog|content)(?:\/(create|[0-9a-f-]{36}\/state))?$/);
  const detailMatch=path.match(/^\/staff\/work\/([0-9a-f-]{36})(?:\/(transition|assign))?$/);
  const workRoute=path==='/staff/work'||path==='/staff/work/create'||(detailMatch&&validWorkId(detailMatch[1]));
- if((!['/staff','/staff/login','/staff/logout'].includes(path)&&!workRoute&&!recordMatch)||url.search)return message('صفحه یافت نشد',404);
+ if((!['/staff','/staff/login','/staff/logout','/staff/project'].includes(path)&&!workRoute&&!recordMatch)||url.search)return message('صفحه یافت نشد',404);
+ if(path==='/staff/project'&&method!=='GET')return message('روش نامعتبر',405,{Allow:'GET'});
  if(recordMatch){const expected=recordMatch[2]?'POST':'GET';if(method!==expected)return message('روش نامعتبر',405,{Allow:expected});}
  if(workRoute){
   const expected=path==='/staff/work/create'||detailMatch?.[2]?'POST':'GET';
@@ -139,6 +143,7 @@ export async function staffPreview(request,env){
    const ended=await logoutStaff(db,request,data.csrf);
    return ended?redirect('/staff/login',{'Set-Cookie':ended.setCookie}):message('درخواست نامعتبر',403);
   }
+  if(path==='/staff/project')return maySeeProject(user)?response('<p><a href="/staff">بازگشت</a></p>'+await staffProjectView(db,user,100)):message('دسترسی غیرمجاز',403);
   if(recordMatch){
    const kind=recordMatch[1],action=recordMatch[2];
    if(!canReadRecords(user,kind))return message('دسترسی غیرمجاز',403);

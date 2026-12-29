@@ -48,3 +48,16 @@ export async function transitionRecord(db,u,k,id,input){
  db.prepare("UPDATE staging_records SET state=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=? AND EXISTS (SELECT 1 FROM staging_record_events WHERE id=? AND record_id=?)").bind(input.state,id,rev,event,id)]);
  return r[1]?.meta?.changes===1;
 }
+
+export async function recordDashboard(db,u){
+ const keys=Object.keys(specs).filter(k=>canReadRecords(u,k));
+ if(!keys.length)return '';
+ const out=[];
+ for(const k of keys){
+  const write=canWrite(u,k);
+  const rows=(await db.prepare("SELECT state,COUNT(*) n FROM staging_records WHERE kind=? AND "+live+(write?" AND owner_id=?":" AND state='published'")+" GROUP BY state").bind(k,...args(u),...(write?[u.id]:[])).all()).results;
+  const n=rows.reduce((a,x)=>a+x.n,0);
+  out.push('<article><h3><a href="/staff/records/'+k+'">'+esc(specs[k].title)+'</a></h3><strong class="value">'+esc(n.toLocaleString('fa-IR'))+'</strong>'+rows.map(x=>'<p>'+esc(labels[x.state])+' · '+esc(x.n.toLocaleString('fa-IR'))+'</p>').join('')+'</article>');
+ }
+ return '<h2>پرونده‌های واقعی ثبت‌شده در محیط آزمایشی (دامنه مجاز شما)</h2><div class="cards">'+out.join('')+'</div>';
+}

@@ -7,13 +7,14 @@ import worker from '../src/staff-preview-worker.js';
 import {staffIdentity} from '../src/admin-staff-auth.js';
 import {staffWorkSchema} from '../src/staff-work-schema.js';
 import {recordsSchema} from '../src/staff-records.js';
+import {projectSchema} from '../src/staff-project.js';
 import {createWork,listWork,transitionWork,workDetail} from '../src/staff-work.js';
 const origin='https://staff-preview.example';
 const actor={email:'dibamedia-admin',role:'admin'};
 function fixture(){
  const sql=new DatabaseSync(':memory:');
  sql.exec('PRAGMA foreign_keys=ON');
- for(const stmt of [...staffSchema,...staffWorkSchema,...recordsSchema])sql.exec(stmt);
+ for(const stmt of [...staffSchema,...staffWorkSchema,...recordsSchema,...projectSchema])sql.exec(stmt);
  // Minimal tables mirroring the columns observed in production source.
  sql.exec(`
  CREATE TABLE ip_catalog(status TEXT, private_notes TEXT);
@@ -394,5 +395,30 @@ test('RC3.20 staging records: owner scope, publish isolation, cross-role denial,
  assert.match(visible,/RC320 example draft/);assert.match(visible,/&lt;script&gt;/);assert.doesNotMatch(visible,/<script>/);
  assert.equal((await worker.fetch(post('/staff/records/catalog/create',{...form,csrf:await csrf(mc)},mc),f.env)).status,409);
  assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM staging_record_events').get().n,2);
+ }finally{f.sql.close();}
+});
+
+test('RC3.21 owner project journal, role-specific dashboard and write guards',async()=>{
+ const f=fixture();try{
+ const env={...f.env,STAFF_STAGING_ADMIN_KEY:'a'.repeat(64)};
+ const r=await worker.fetch(post('/staff/manage/login',{key:env.STAFF_STAGING_ADMIN_KEY}),env);
+ assert.equal(r.status,303);
+ const owner=r.headers.get('Set-Cookie').split(';')[0];
+ const page=await worker.fetch(get('/staff/manage/project',owner),env);
+ assert.equal(page.status,200);
+ const csrf=(await page.text()).match(/name="csrf" value="([a-f0-9]{64})"/)[1];
+ const data={csrf,title:'Verified milestone <script>',summary:'Actual project update',kind:'verification',status:'done',evidence:'CI 123',event_date:'2026-12-29'};
+ assert.equal((await worker.fetch(post('/staff/manage/project',{...data,csrf:'0'.repeat(64)},owner),env)).status,403);
+ assert.equal((await worker.fetch(post('/staff/manage/project',{...data,event_date:'2026-02-30'},owner),env)).status,400);
+ assert.equal((await worker.fetch(post('/staff/manage/project',data,owner),env)).status,303);
+ const m=await provision(f.db,'commercial_manager'),v=await provision(f.db,'viewer');
+ const mc=await login(env,m),vc=await login(env,v);
+ const dash=await worker.fetch(get('/staff',mc),env);assert.equal(dash.status,200);const html=await dash.text();
+ assert.match(html,/Verified milestone &lt;script&gt;/);assert.doesNotMatch(html,/<script>/);
+ assert.match(html,/پرونده‌های واقعی ثبت‌شده/);
+ assert.equal((await worker.fetch(get('/staff/project',vc),env)).status,403);
+ assert.equal((await worker.fetch(post('/staff/manage/project',data,mc),env)).status,403);
+ assert.equal((await worker.fetch(get('/staff/project'),env)).status,303);
+ assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM staging_project_updates').get().n,1);
  }finally{f.sql.close();}
 });
