@@ -8,13 +8,14 @@ import {staffIdentity} from '../src/admin-staff-auth.js';
 import {staffWorkSchema} from '../src/staff-work-schema.js';
 import {recordsSchema} from '../src/staff-records.js';
 import {projectSchema} from '../src/staff-project.js';
+import {ownerClaimSchema} from '../src/staff-owner-claim.js';
 import {createWork,listWork,transitionWork,workDetail} from '../src/staff-work.js';
 const origin='https://staff-preview.example';
 const actor={email:'dibamedia-admin',role:'admin'};
 function fixture(){
  const sql=new DatabaseSync(':memory:');
  sql.exec('PRAGMA foreign_keys=ON');
- for(const stmt of [...staffSchema,...staffWorkSchema,...recordsSchema,...projectSchema])sql.exec(stmt);
+ for(const stmt of [...staffSchema,...staffWorkSchema,...recordsSchema,...projectSchema,...ownerClaimSchema])sql.exec(stmt);
  // Minimal tables mirroring the columns observed in production source.
  sql.exec(`
  CREATE TABLE ip_catalog(status TEXT, private_notes TEXT);
@@ -420,5 +421,27 @@ test('RC3.21 owner project journal, role-specific dashboard and write guards',as
  assert.equal((await worker.fetch(post('/staff/manage/project',data,mc),env)).status,403);
  assert.equal((await worker.fetch(get('/staff/project'),env)).status,303);
  assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM staging_project_updates').get().n,1);
+ }finally{f.sql.close();}
+});
+
+test('RC3.22 one-time owner handover rejects bad origin, invalid/expired code, and replay',async()=>{
+ const f=fixture();try{
+ const code='b'.repeat(64),key='a'.repeat(64);
+ const digest=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code))).toString('hex');
+ const env={...f.env,STAFF_STAGING_ADMIN_KEY:key,STAFF_OWNER_CLAIM:JSON.stringify({digest,expires:Date.now()+60000})};
+ const path='/staff/manage/claim';
+ assert.equal((await worker.fetch(get(path),{...env,STAFF_OWNER_CLAIM:undefined})).status,404);
+ assert.equal((await worker.fetch(get(path),{...env,STAFF_OWNER_CLAIM:JSON.stringify({digest,expires:Date.now()-1000})})).status,404);
+ assert.equal((await worker.fetch(get(path),env)).status,200);
+ assert.equal((await worker.fetch(post(path,{code:'c'.repeat(64)}),env)).status,403);
+ assert.equal((await worker.fetch(post(path,{code},'',{Origin:'https://foreign.example'}),env)).status,403);
+ const x=await worker.fetch(post(path,{code}),env);
+ assert.equal(x.status,200);assert.match(x.headers.get('Cache-Control'),/no-store/);
+ assert.ok((await x.text()).includes(key));
+ const cookie=x.headers.get('Set-Cookie').split(';')[0];
+ assert.equal((await worker.fetch(get('/staff/manage/project',cookie),env)).status,200);
+ assert.equal((await worker.fetch(post(path,{code}),env)).status,410);
+ assert.equal((await worker.fetch(get(path),env)).status,410);
+ assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM staging_owner_claims').get().n,1);
  }finally{f.sql.close();}
 });

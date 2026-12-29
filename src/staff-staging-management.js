@@ -2,6 +2,7 @@
 // Reuse the existing administrator authentication and audited lifecycle functions.
 import {configured,identity,startSession,validCsrf,clearSession} from './auth.js';
 import {ownerProjectView,addProjectUpdate} from './staff-project.js';
+import {ownerClaim} from './staff-owner-claim.js';
 import {listStaff,createStaff,activateStaff,disableStaff,rotateStaffKey} from './admin-accounts.js';
 const base='/staff/manage';
 const labels=Object.freeze({commercial_manager:'مدیر تجاری',commercial_operator:'کارشناس تجاری',content_manager:'مدیر محتوا',finance_officer:'کارشناس مالی',viewer:'ناظر'});
@@ -15,6 +16,7 @@ export async function manageStaging(request,env,ui){
  const auth={CMS_ADMIN_KEY:normalize(env.STAFF_STAGING_ADMIN_KEY)};
  // No fallback to the live administrator key, rate key or CMS database.
  if(!configured(auth)||auth.CMS_ADMIN_KEY===normalize(env.STAFF_RATE_KEY)||env.CMS_DB||url.search||url.protocol!=='https:'||url.origin!==env.STAFF_PREVIEW_ORIGIN||env.STAFF_PREVIEW_ENABLED!=='1'||!env.STAFF_PREVIEW_DB)return message('صفحه یافت نشد',404);
+ if(path===base+'/claim'){try{return await ownerClaim(request,env,auth,ui);}catch{return message('تحویل دسترسی در دسترس نیست',503);}}
  const method=routes.get(path);
  if(!method)return message('صفحه یافت نشد',404);
  if(request.method!==method&&!(path===base+'/project'&&request.method==='POST'))return message('روش نامعتبر',405,{Allow:method});

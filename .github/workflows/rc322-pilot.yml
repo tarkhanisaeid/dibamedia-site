@@ -1,0 +1,22 @@
+name: RC3.22 pilot launch
+on:
+  push:
+    branches: [rc3.22-pilot-launch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test tests/admin-staff-auth.test.mjs tests/staff-preview-worker.test.mjs tests/staff-https.test.mjs
+      - name: Verify isolated public routes
+        run: |
+          base=https://dibamedia-staging.tarkhani-saeid.workers.dev
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/staff/login")" = 200
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/staff/project")" = 303
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/admin")" = 404
