@@ -22,7 +22,7 @@ export async function manageStaging(request,env,ui){
  if(request.method!==method&&!(path===base+'/project'&&request.method==='POST'))return message('روش نامعتبر',405,{Allow:method});
  if(method==='POST'&&request.headers.get('Origin')!==url.origin)return message('درخواست نامعتبر',403);
  const db=env.STAFF_PREVIEW_DB;
- const login=(error='',status=200)=>response('<article class="login"><h1>مدیریت حساب‌های آزمایشی</h1>'+ (error?'<p role="alert">'+esc(error)+'</p>':'')+'<form method="post" action="'+base+'/login"><label>کلید مستقل مدیر آزمایشی<input type="password" name="key" required minlength="64" maxlength="64" autocomplete="current-password" dir="ltr"></label><button>ورود مدیر آزمایشی</button></form></article>',status);
+ const login=(error='',status=200)=>response('<article class="login"><h1>مدیریت حساب‌های آزمایشی</h1>'+ (error?'<p role="alert">'+esc(error)+'</p>':'')+'<form method="post" action="'+base+'/login"><label>کلید مستقل مدیر آزمایشی<input type="password" name="key" required minlength="64" maxlength="64" autocomplete="current-password" dir="ltr"></label><button>ورود مدیر آزمایشی</button></form><p><a href="/staff/manage/claim">دریافت یک‌بارمصرف کلید مدیر</a></p><p><a href="/staff/login">ورود کارکنان</a></p></article>',status);
  const keyView=key=>response('<h1>کلید حساب آزمایشی</h1><p>کلید فقط همین بار نمایش داده می‌شود. آن را در محل امن نگهداری کنید.</p><article><code dir="ltr">'+esc(key)+'</code></article><a href="'+base+'">بازگشت به مدیریت</a>',200,{'Referrer-Policy':'no-referrer'});
  try{
   if(path===base+'/login'){

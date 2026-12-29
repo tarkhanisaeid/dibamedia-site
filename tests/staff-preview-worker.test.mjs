@@ -361,18 +361,22 @@ test('RC3.19 work dashboard counts only the staff member scoped records and link
  }finally{f.sql.close();}
 });
 
-test('ChatGPT referral links canonicalize only public GET entry paths without data access',async()=>{
+test('Known GET entry paths canonicalize referral and trailing slash without data access',async()=>{
  const f=fixture();try{
  const q='?utm_source=chatgpt.com';
- for(const path of ['/','/staff/login','/staff/login/']){
+ const entries=['/staff/login','/staff','/staff/work','/staff/project','/staff/manage','/staff/manage/project','/staff/manage/claim',...['members','contracts','catalog','content'].map(k=>'/staff/records/'+k)];
+ for(const path of ['/',...entries,...entries.map(p=>p+'/')]){
+  const target=path==='/'?'/staff/login':path.replace(/\/$/,'');
   const r=await worker.fetch(get(path+q),f.env);
-  assert.equal(r.status,303);assert.equal(r.headers.get('Location'),'/staff/login');
+  assert.equal(r.status,303);assert.equal(r.headers.get('Location'),target);
   assert.equal((await worker.fetch(post(path+q,{}),f.env)).status,404);
   assert.equal((await worker.fetch(get(path+q,'','https://foreign.example'),f.env)).status,404);
   for(const bad of ['?utm_source=other',q+'&x=1',q+'&utm_source=chatgpt.com'])assert.equal((await worker.fetch(get(path+bad),f.env)).status,404);
+  if(path!==target)assert.equal((await worker.fetch(get(path),f.env)).headers.get('Location'),target);
  }
- for(const path of ['/staff','/staff/','/staff/work','/staff/manage','/admin/users'])assert.equal((await worker.fetch(get(path+q),f.env)).status,404);
- assert.equal((await worker.fetch(get('/staff/login'),f.env)).status,200);
+ for(const path of ['/staff/work/create','/staff/manage/login','/admin/users'])assert.equal((await worker.fetch(get(path+q),f.env)).status,404);
+ const page=await worker.fetch(get('/staff/login'),f.env);
+ assert.equal(page.status,200);assert.match(await page.text(),/href="\/staff\/manage\/claim"/);
  assert.equal(f.reads.length,0);
  }finally{f.sql.close();}
 });

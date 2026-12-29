@@ -50,7 +50,7 @@ function response(content,status=200,extra={}){
 }
 const message=(text,status,extra={})=>response('<h1>'+esc(text)+'</h1>',status,extra);
 const redirect=(path,extra={})=>new Response(null,{status:303,headers:{...headers,Location:path,...extra}});
-const login=(text='',status=200,extra={})=>response((text?'<p role="alert">'+esc(text)+'</p>':'')+staffLoginView({includeAdminLink:false}),status,extra);
+const login=(text='',status=200,extra={})=>response((text?'<p role="alert">'+esc(text)+'</p>':'')+staffLoginView({includeAdminLink:false})+'<p class="login"><a href="/staff/manage">ورود مدیر آزمایشی</a> · <a href="/staff/manage/claim">دریافت یک‌بارمصرف کلید مدیر</a></p>',status,extra);
 function sameOrigin(request,url){
  return request.method==='POST'&&request.headers.get('Origin')===url.origin&&url.protocol==='https:';
 }
@@ -102,13 +102,12 @@ export async function staffPreview(request,env){
  if(env.STAFF_PREVIEW_ENABLED!=='1'||!env.STAFF_PREVIEW_DB||url.protocol!=='https:'||env.STAFF_PREVIEW_ORIGIN!==url.origin)return message('صفحه یافت نشد',404);
  const db=env.STAFF_PREVIEW_DB;
  const path=url.pathname,method=request.method;
- // ChatGPT may append this exact referral parameter to links. Strip it only
- // from public GET entry points; all other query/origin/auth guards stay closed.
- if(method==='GET'&&url.search==='?utm_source=chatgpt.com'&&['/','/staff/login','/staff/login/'].includes(path))return redirect('/staff/login');
- // Canonical, read-only entry links; preserve all origin and query guards.
- if(method==='GET'&&!url.search){
-  if(path==='/'||path==='/staff/login/')return redirect('/staff/login');
-  if(path==='/staff/')return redirect('/staff');
+ // Canonicalize only known read-only entry links. Authentication is still
+ // required on the destination; never normalize POSTs or arbitrary queries.
+ if(method==='GET'&&(!url.search||url.search==='?utm_source=chatgpt.com')){
+  const canonical=path==='/'?'/staff/login':path.replace(/\/$/,'');
+  const entries=['/staff/login','/staff','/staff/work','/staff/project','/staff/manage','/staff/manage/project','/staff/manage/claim',...['members','contracts','catalog','content'].map(k=>'/staff/records/'+k)];
+  if(entries.includes(canonical)&&(path!==canonical||url.search))return redirect(canonical);
  }
  if(isManagementPath(path))return manageStaging(request,env,{response,message,redirect,readForm,esc});
  const recordMatch=path.match(/^\/staff\/records\/(members|contracts|catalog|content)(?:\/(create|[0-9a-f-]{36}\/state))?$/);
