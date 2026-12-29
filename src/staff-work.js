@@ -21,6 +21,17 @@ function revision(value){
  if(typeof value!=='string'||!/^([1-9]\d*)$/.test(value)||!Number.isSafeInteger(Number(value)))return null;
  return Number(value);
 }
+// Personal dashboard counts use the same live-session and row scope as the work list.
+export async function workSummary(db,user){
+ if(!validUser(user))return null;
+ const rows=(await db.prepare("SELECT w.stage, COUNT(*) n FROM staff_work_items w WHERE "+live+" AND "+scope(user)+" GROUP BY w.stage").bind(...scopedArgs(user)).all()).results;
+ const summary={assigned:0,in_progress:0,submitted:0,approved:0};
+ for(const row of rows){
+  if(!Object.hasOwn(summary,row.stage)||!Number.isSafeInteger(row.n)||row.n<0)throw new Error('Invalid aggregate');
+  summary[row.stage]=row.n;
+ }
+ return summary;
+}
 export async function listWork(db,user){
  if(!validUser(user))return [];
  const r=await db.prepare("SELECT "+fields+" FROM staff_work_items w WHERE "+live+" AND "+scope(user)+" ORDER BY w.updated_at DESC,w.id LIMIT 100").bind(...scopedArgs(user)).all();
@@ -77,3 +88,4 @@ export async function reassignWork(db,user,id,input){
  ]);
  return result[1]?.meta?.changes===1?{changed:true}:deny();
 }
+

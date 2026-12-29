@@ -81,7 +81,7 @@ test('all five roles receive distinct aggregate-only dashboards and no administr
  const f=fixture();try{
  const roles={
   commercial_manager:['مدیر تجاری','آثار منتشرنشده',['ip_catalog']],
-  commercial_operator:['کارشناس تجاری','کارهای باز',['inquiries','crm_tasks']],
+  commercial_operator:['کارشناس تجاری','تخصیص‌یافته',['inquiries']],
   content_manager:['مدیر محتوا','رسانه‌های ثبت‌شده',['content','media']],
   finance_officer:['کارشناس مالی','پرداخت‌های ثبت‌شده',['crm_contract_installments','crm_contract_payments']],
   viewer:['ناظر','خبرهای منتشرشده',['ip_catalog','site_updates']]
@@ -335,6 +335,28 @@ test('staging root and canonical GET links redirect without touching data; other
  }finally{f.sql.close();}
 });
 
+
+test('RC3.19 work dashboard counts only the staff member scoped records and links public documents',async()=>{
+ const f=fixture();try{
+  const m=await provision(f.db,'commercial_manager','a');
+  const m2=await provision(f.db,'commercial_manager','b');
+  const op=await provision(f.db,'commercial_operator','a');
+  const other=await provision(f.db,'commercial_operator','b');
+  const mc=await login(f.env,m),m2c=await login(f.env,m2),oc=await login(f.env,op),otherc=await login(f.env,other);
+  const mu=await staffIdentity(f.db,get('/staff',mc)),mu2=await staffIdentity(f.db,get('/staff',m2c));
+  for(const [u,a] of [[mu,op],[mu,op],[mu2,other]]){
+   assert.equal((await createWork(f.db,u,{title:'PRIVATE_RECORD',summary:'PRIVATE_RECORD',kind:'task',assignee:a.id})).changed,true);
+  }
+  const count=async(cookie,n)=>{
+   const r=await worker.fetch(get('/staff',cookie),f.env);assert.equal(r.status,200);
+   const html=await r.text();
+   assert.ok(html.includes('data-work-stage="assigned"><span>تخصیص‌یافته</span><strong class="value">'+n.toLocaleString('fa-IR')+'</strong>'));
+   assert.ok(html.includes('https://dibamedia-site.tarkhani-saeid.workers.dev/documents/'));
+   assert.doesNotMatch(html,/PRIVATE_RECORD/);
+  };
+  await count(mc,2);await count(m2c,1);await count(oc,2);await count(otherc,1);
+ }finally{f.sql.close();}
+});
 
 test('ChatGPT referral links canonicalize only public GET entry paths without data access',async()=>{
  const f=fixture();try{

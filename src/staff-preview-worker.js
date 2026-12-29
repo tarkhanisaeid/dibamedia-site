@@ -3,7 +3,7 @@
 import {isManagementPath,manageStaging} from './staff-staging-management.js';
 import {attemptStaffLogin,staffLoginView} from './admin-staff-login.js';
 import {staffIdentity,logoutStaff,verifyStaffCsrf} from './admin-staff-auth.js';
-import {canUseWork,validWorkId,listWork,workDetail,assignableOperators,createWork,transitionWork,reassignWork} from './staff-work.js';
+import {canUseWork,validWorkId,workSummary,listWork,workDetail,assignableOperators,createWork,transitionWork,reassignWork} from './staff-work.js';
 import {workListView,workDetailView} from './staff-work-ui.js';
 
 // No shared administrator views or raw data rows. The only data read for a
@@ -13,10 +13,9 @@ const dashboards=Object.freeze({
   ['آثار منتشرشده',"SELECT COUNT(*) n FROM ip_catalog WHERE status='published'"],
   ['آثار منتشرنشده',"SELECT COUNT(*) n FROM ip_catalog WHERE status<>'published'"]
  ]},
- commercial_operator:{title:'کارشناس تجاری',description:'نمای کلی درخواست‌ها و پیگیری‌های تجاری',cards:[
+ commercial_operator:{title:'کارشناس تجاری',description:'کارتابل شخصی و آمار تجمیعی درخواست‌های آزمایشی',cards:[
   ['درخواست‌های جدید',"SELECT COUNT(*) n FROM inquiries WHERE status='new'"],
-  ['درخواست‌های باز',"SELECT COUNT(*) n FROM inquiries WHERE status NOT IN ('closed','declined')"],
-  ['کارهای باز',"SELECT COUNT(*) n FROM crm_tasks WHERE stage IN ('todo','doing')"]
+  ['درخواست‌های باز',"SELECT COUNT(*) n FROM inquiries WHERE status NOT IN ('closed','declined')"]
  ]},
  content_manager:{title:'مدیر محتوا',description:'خلاصه محتوای سایت و کتابخانه رسانه',cards:[
   ['بخش‌های دارای پیش‌نویس',"SELECT COUNT(*) n FROM content WHERE draft IS NOT NULL"],
@@ -83,7 +82,14 @@ async function dashboard(db,user){
   if(!Number.isSafeInteger(row?.n)||row.n<0)throw new Error('Invalid aggregate');
   cards.push('<section class="card"><span>'+esc(label)+'</span><strong class="value">'+esc(row.n.toLocaleString('fa-IR'))+'</strong></section>');
  }
- return response('<header><div><strong>دیبامدیا | محیط کار</strong><br><small>'+esc(user.email)+'</small></div><form method="post" action="/staff/logout"><input type="hidden" name="csrf" value="'+esc(user.csrf)+'"><button>خروج</button></form></header><h1>'+esc(spec.title)+'</h1><p>'+esc(spec.description)+'</p><div class="cards">'+cards.join('')+'</div>'+(canUseWork(user)?'<p><a href="/staff/work">ورود به کارتابل شخصی</a></p>':'')+'<small>نسخه آزمایشی؛ آمار تجمیعی و کارتابل محدود.</small>');
+ if(canUseWork(user)){
+  const counts=await workSummary(db,user);
+  if(!counts)throw new Error('Work summary unavailable');
+  const labels={assigned:'تخصیص‌یافته',in_progress:'در حال انجام',submitted:'ارسال‌شده برای بررسی',approved:'تأییدشده'};
+  cards.push(...Object.entries(counts).map(([stage,n])=>'<section class="card" data-work-stage="'+stage+'"><span>'+labels[stage]+'</span><strong class="value">'+esc(n.toLocaleString('fa-IR'))+'</strong></section>'));
+ }
+ const publicDocs='<p><a href="https://dibamedia-site.tarkhani-saeid.workers.dev/documents/" rel="noreferrer">اسناد عمومی، راهبرد و شرایط عضویت</a></p>';
+ return response('<header><div><strong>دیبامدیا | محیط کار</strong><br><small>'+esc(user.email)+'</small></div><form method="post" action="/staff/logout"><input type="hidden" name="csrf" value="'+esc(user.csrf)+'"><button>خروج</button></form></header><h1>'+esc(spec.title)+'</h1><p>'+esc(spec.description)+'</p><div class="cards">'+cards.join('')+'</div>'+(canUseWork(user)?'<p><a href="/staff/work">ورود به کارتابل شخصی</a></p>':'') +publicDocs+'<small>نسخه آزمایشی مستقل؛ آمار تجمیعی و وضعیت پرونده‌های مجاز. مدیریت کامل محتوا، مالی و مشتریان در این محیط فعال نیست.</small>');
 }
 export async function staffPreview(request,env){
  const url=new URL(request.url);
@@ -155,3 +161,4 @@ export async function staffPreview(request,env){
  }catch{return message('سرویس موقتاً در دسترس نیست',503);}
 }
 export default {fetch:staffPreview};
+
