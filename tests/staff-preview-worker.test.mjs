@@ -6,13 +6,14 @@ import {createStaff,activateStaff,disableStaff,rotateStaffKey} from '../src/admi
 import worker from '../src/staff-preview-worker.js';
 import {staffIdentity} from '../src/admin-staff-auth.js';
 import {staffWorkSchema} from '../src/staff-work-schema.js';
+import {recordsSchema} from '../src/staff-records.js';
 import {createWork,listWork,transitionWork,workDetail} from '../src/staff-work.js';
 const origin='https://staff-preview.example';
 const actor={email:'dibamedia-admin',role:'admin'};
 function fixture(){
  const sql=new DatabaseSync(':memory:');
  sql.exec('PRAGMA foreign_keys=ON');
- for(const stmt of [...staffSchema,...staffWorkSchema])sql.exec(stmt);
+ for(const stmt of [...staffSchema,...staffWorkSchema,...recordsSchema])sql.exec(stmt);
  // Minimal tables mirroring the columns observed in production source.
  sql.exec(`
  CREATE TABLE ip_catalog(status TEXT, private_notes TEXT);
@@ -371,5 +372,27 @@ test('ChatGPT referral links canonicalize only public GET entry paths without da
  for(const path of ['/staff','/staff/','/staff/work','/staff/manage','/admin/users'])assert.equal((await worker.fetch(get(path+q),f.env)).status,404);
  assert.equal((await worker.fetch(get('/staff/login'),f.env)).status,200);
  assert.equal(f.reads.length,0);
+ }finally{f.sql.close();}
+});
+
+test('RC3.20 staging records: owner scope, publish isolation, cross-role denial, revision and CSRF',async()=>{
+ const f=fixture();try{
+ const a=await provision(f.db,'content_manager','a'),b=await provision(f.db,'content_manager','b'),v=await provision(f.db,'viewer'),m=await provision(f.db,'commercial_manager');
+ const ac=await login(f.env,a),bc=await login(f.env,b),vc=await login(f.env,v),mc=await login(f.env,m);
+ const csrf=async c=>(await (await worker.fetch(get('/staff',c),f.env)).text()).match(/name="csrf" value="([a-f0-9]{64})"/)[1];
+ const form={csrf:await csrf(ac),title:'RC320 example draft',description:'Synthetic <script> record'};
+ assert.equal((await worker.fetch(post('/staff/records/catalog/create',form,ac),f.env)).status,303);
+ const row=f.sql.prepare('SELECT id,revision FROM staging_records').get();
+ assert.equal((await (await worker.fetch(get('/staff/records/catalog',vc),f.env)).text()).includes('RC320 example draft'),false);
+ assert.equal((await (await worker.fetch(get('/staff/records/catalog',bc),f.env)).text()).includes('RC320 example draft'),false);
+ assert.equal((await worker.fetch(get('/staff/records/contracts',vc),f.env)).status,403);
+ assert.equal((await worker.fetch(post('/staff/records/catalog/'+row.id+'/state',{csrf:await csrf(bc),revision:'1',state:'published'},bc),f.env)).status,409);
+ assert.equal((await worker.fetch(post('/staff/records/catalog/'+row.id+'/state',{csrf:'0'.repeat(64),revision:'1',state:'published'},ac),f.env)).status,403);
+ assert.equal((await worker.fetch(post('/staff/records/catalog/'+row.id+'/state',{csrf:form.csrf,revision:'1',state:'published'},ac),f.env)).status,303);
+ assert.equal((await worker.fetch(post('/staff/records/catalog/'+row.id+'/state',{csrf:form.csrf,revision:'1',state:'withdrawn'},ac),f.env)).status,409);
+ const visible=await (await worker.fetch(get('/staff/records/catalog',vc),f.env)).text();
+ assert.match(visible,/RC320 example draft/);assert.match(visible,/&lt;script&gt;/);assert.doesNotMatch(visible,/<script>/);
+ assert.equal((await worker.fetch(post('/staff/records/catalog/create',{...form,csrf:await csrf(mc)},mc),f.env)).status,409);
+ assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM staging_record_events').get().n,2);
  }finally{f.sql.close();}
 });

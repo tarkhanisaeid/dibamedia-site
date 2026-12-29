@@ -1,0 +1,50 @@
+// RC3.20: isolated staging records. No production tables or bindings are used.
+import {validWorkId} from './staff-work.js';
+export const recordsSchema=[
+ "CREATE TABLE IF NOT EXISTS staging_records (id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN ('members','contracts','catalog','content')), owner_id TEXT NOT NULL REFERENCES admin_staff(id), title TEXT NOT NULL, description TEXT NOT NULL, state TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>=1), updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
+ "CREATE INDEX IF NOT EXISTS staging_records_scope ON staging_records(kind,owner_id,state,updated_at)",
+ "CREATE TABLE IF NOT EXISTS staging_record_events (id TEXT PRIMARY KEY, record_id TEXT NOT NULL REFERENCES staging_records(id), actor_id TEXT NOT NULL REFERENCES admin_staff(id), from_state TEXT, to_state TEXT NOT NULL, revision INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(record_id,revision))"
+];
+const specs=Object.freeze({
+ members:{title:'اعضا و درخواست عضویت',role:'commercial_manager',states:['new','review','accepted','declined']},
+ contracts:{title:'قراردادها و تعهدات نمونه',role:'commercial_manager',states:['draft','review','ready','closed']},
+ catalog:{title:'محصولات و IP آزمایشی',role:'content_manager',states:['draft','published','withdrawn'],published:true},
+ content:{title:'محتوا و اخبار آزمایشی',role:'content_manager',states:['draft','published','withdrawn'],published:true}
+});
+const labels={new:'جدید',review:'در حال بررسی',accepted:'پذیرفته‌شده آزمایشی',declined:'ردشده آزمایشی',draft:'پیش‌نویس',ready:'آماده بررسی توافق',closed:'بسته‌شده',published:'منتشرشده فقط در staging',withdrawn:'لغو انتشار آزمایشی'};
+const getSpec=k=>Object.hasOwn(specs,k)?specs[k]:null;
+const valid=u=>u&&validWorkId(u.id)&&/^[a-f0-9]{64}$/.test(u.sessionDigest||'');
+const live="EXISTS (SELECT 1 FROM admin_staff_sessions s JOIN admin_staff a ON a.id=s.staff_id WHERE s.token_digest=? AND s.staff_id=? AND s.revoked_at IS NULL AND datetime(s.expires_at)>CURRENT_TIMESTAMP AND a.status='active' AND a.role=?)";
+const args=u=>[u.sessionDigest,u.id,u.role];
+const canWrite=(u,k)=>valid(u)&&getSpec(k)?.role===u.role;
+export const canReadRecords=(u,k)=>canWrite(u,k)||!!(valid(u)&&getSpec(k)?.published&&['viewer','commercial_manager','commercial_operator'].includes(u.role));
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clean=(x,n)=>typeof x==='string'&&x.trim()&&x.trim().length<=n?x.trim():null;
+const hidden=(n,v)=>'<input type="hidden" name="'+esc(n)+'" value="'+esc(v)+'">';
+export function recordsLinks(u){return Object.keys(specs).filter(k=>canReadRecords(u,k)).map(k=>'<a href="/staff/records/'+k+'">'+specs[k].title+'</a>').join(' · ')}
+export async function recordsView(db,u,k){
+ if(!canReadRecords(u,k))return null;
+ const spec=getSpec(k),write=canWrite(u,k);
+ const rows=(await db.prepare("SELECT id,title,description,state,revision FROM staging_records WHERE kind=? AND "+live+(write?" AND owner_id=?":" AND state='published'")+" ORDER BY updated_at DESC,id LIMIT 100").bind(k,...args(u),...(write?[u.id]:[])).all()).results;
+ const base='/staff/records/'+k,csrf=hidden('csrf',u.csrf);
+ const create=write?'<article><h2>ثبت پرونده آزمایشی</h2><form method="post" action="'+base+'/create">'+csrf+'<label>عنوان<input name="title" maxlength="120" required></label><label>شرح نمونه<textarea name="description" maxlength="1000" required></textarea></label><button>ثبت</button></form></article>':'';
+ return '<p><a href="/staff">بازگشت به داشبورد</a></p><h1>'+esc(spec.title)+'</h1><p>فقط داده آزمایشی؛ هیچ تغییری در سایت اصلی ایجاد نمی‌شود.</p>'+create+rows.map(r=>'<article><h2>'+esc(r.title)+'</h2><p class="work-summary">'+esc(r.description)+'</p><p>'+esc(labels[r.state])+'</p>'+(write?'<form method="post" action="'+base+'/'+esc(r.id)+'/state">'+csrf+hidden('revision',r.revision)+'<label>وضعیت<select name="state">'+spec.states.filter(x=>x!==r.state).map(x=>'<option value="'+x+'">'+esc(labels[x])+'</option>').join('')+'</select></label><button>تغییر وضعیت</button></form>':'')+'</article>').join('')+(rows.length?'':'<p>هنوز پرونده‌ای ثبت نشده است.</p>');
+}
+export async function createRecord(db,u,k,input){
+ if(!canWrite(u,k))return false;
+ const title=clean(input.title,120),description=clean(input.description,1000);
+ if(!title||!description)return false;
+ const id=crypto.randomUUID(),event=crypto.randomUUID(),state=getSpec(k).states[0];
+ const r=await db.batch([
+ db.prepare("INSERT INTO staging_records(id,kind,owner_id,title,description,state) SELECT ?,?,?,?,?,? WHERE "+live).bind(id,k,u.id,title,description,state,...args(u)),
+ db.prepare("INSERT INTO staging_record_events(id,record_id,actor_id,to_state,revision) SELECT ?,id,?,state,revision FROM staging_records WHERE id=?").bind(event,u.id,id)]);
+ return r[0]?.meta?.changes===1;
+}
+export async function transitionRecord(db,u,k,id,input){
+ if(!canWrite(u,k)||!validWorkId(id)||!getSpec(k).states.includes(input.state)||!/^\d+$/.test(input.revision)||!Number.isSafeInteger(+input.revision)||+input.revision<1)return false;
+ const rev=+input.revision,event=crypto.randomUUID();
+ const r=await db.batch([
+ db.prepare("INSERT INTO staging_record_events(id,record_id,actor_id,from_state,to_state,revision) SELECT ?,id,?,state,?,revision+1 FROM staging_records WHERE id=? AND kind=? AND owner_id=? AND revision=? AND state<>? AND "+live).bind(event,u.id,input.state,id,k,u.id,rev,input.state,...args(u)),
+ db.prepare("UPDATE staging_records SET state=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=? AND EXISTS (SELECT 1 FROM staging_record_events WHERE id=? AND record_id=?)").bind(input.state,id,rev,event,id)]);
+ return r[1]?.meta?.changes===1;
+}

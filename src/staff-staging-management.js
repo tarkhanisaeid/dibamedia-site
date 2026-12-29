@@ -10,9 +10,10 @@ export const isManagementPath=path=>path===base||path.startsWith(base+'/');
 export async function manageStaging(request,env,ui){
  const {response,message,redirect,readForm,esc}=ui;
  const url=new URL(request.url),path=url.pathname;
- const auth={CMS_ADMIN_KEY:env.STAFF_STAGING_ADMIN_KEY};
+ const normalize=x=>typeof x==='string'&&/^[0-9a-fA-F]{64}$/.test(x.trim())?x.trim().toLowerCase():'';
+ const auth={CMS_ADMIN_KEY:normalize(env.STAFF_STAGING_ADMIN_KEY)};
  // No fallback to the live administrator key, rate key or CMS database.
- if(!configured(auth)||auth.CMS_ADMIN_KEY===env.STAFF_RATE_KEY||env.CMS_DB||url.search||url.protocol!=='https:'||url.origin!==env.STAFF_PREVIEW_ORIGIN||env.STAFF_PREVIEW_ENABLED!=='1'||!env.STAFF_PREVIEW_DB)return message('صفحه یافت نشد',404);
+ if(!configured(auth)||auth.CMS_ADMIN_KEY===normalize(env.STAFF_RATE_KEY)||env.CMS_DB||url.search||url.protocol!=='https:'||url.origin!==env.STAFF_PREVIEW_ORIGIN||env.STAFF_PREVIEW_ENABLED!=='1'||!env.STAFF_PREVIEW_DB)return message('صفحه یافت نشد',404);
  const method=routes.get(path);
  if(!method)return message('صفحه یافت نشد',404);
  if(request.method!==method)return message('روش نامعتبر',405,{Allow:method});
@@ -23,7 +24,7 @@ export async function manageStaging(request,env,ui){
  try{
   if(path===base+'/login'){
    const data=await readForm(request,['key']);
-   const session=await startSession(request,auth,data.key);
+   const session=await startSession(request,auth,normalize(data.key));
    return session?redirect(base,{'Set-Cookie':session}):login('کلید ورود نامعتبر است.',403);
   }
   const admin=await identity(request,auth);
@@ -53,3 +54,4 @@ export async function manageStaging(request,env,ui){
   return response('<header><h1>مدیریت حساب‌های آزمایشی</h1><form method="post" action="'+base+'/logout">'+hidden+'<button>خروج مدیر</button></form></header><p>فقط حساب‌های ساختگی example.invalid؛ مستقل از سایت اصلی.</p><article><h2>ایجاد حساب غیرفعال</h2><form method="post" action="'+base+'/create">'+hidden+'<label>نام<input name="display_name" maxlength="120" required></label><label>ایمیل آزمایشی<input type="email" name="email" maxlength="254" required></label><label>نقش<select name="role">'+Object.entries(labels).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label><button>ایجاد حساب</button></form></article>'+rows.map(x=>'<article><h2>'+esc(x.display_name)+'</h2><p>'+esc(x.email)+' · '+esc(labels[x.role]||x.role)+' · '+(x.status==='active'?'فعال':'غیرفعال')+'</p>'+control(x,x.status==='active'?'disable':'activate',x.status==='active'?'غیرفعال‌سازی':'فعال‌سازی')+control(x,'rotate','تعویض کلید')+'</article>').join(''));
  }catch(e){return e instanceof TypeError?message('درخواست نامعتبر',400):message('عملیات انجام نشد',409);}
 }
+

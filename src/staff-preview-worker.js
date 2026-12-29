@@ -5,6 +5,7 @@ import {attemptStaffLogin,staffLoginView} from './admin-staff-login.js';
 import {staffIdentity,logoutStaff,verifyStaffCsrf} from './admin-staff-auth.js';
 import {canUseWork,validWorkId,workSummary,listWork,workDetail,assignableOperators,createWork,transitionWork,reassignWork} from './staff-work.js';
 import {workListView,workDetailView} from './staff-work-ui.js';
+import {canReadRecords,recordsLinks,recordsView,createRecord,transitionRecord} from './staff-records.js';
 
 // No shared administrator views or raw data rows. The only data read for a
 // dashboard are role-specific, explicitly projected, read-only aggregates.
@@ -89,7 +90,7 @@ async function dashboard(db,user){
   cards.push(...Object.entries(counts).map(([stage,n])=>'<section class="card" data-work-stage="'+stage+'"><span>'+labels[stage]+'</span><strong class="value">'+esc(n.toLocaleString('fa-IR'))+'</strong></section>'));
  }
  const publicDocs='<p><a href="https://dibamedia-site.tarkhani-saeid.workers.dev/documents/" rel="noreferrer">اسناد عمومی، راهبرد و شرایط عضویت</a></p>';
- return response('<header><div><strong>دیبامدیا | محیط کار</strong><br><small>'+esc(user.email)+'</small></div><form method="post" action="/staff/logout"><input type="hidden" name="csrf" value="'+esc(user.csrf)+'"><button>خروج</button></form></header><h1>'+esc(spec.title)+'</h1><p>'+esc(spec.description)+'</p><div class="cards">'+cards.join('')+'</div>'+(canUseWork(user)?'<p><a href="/staff/work">ورود به کارتابل شخصی</a></p>':'') +publicDocs+'<small>نسخه آزمایشی مستقل؛ آمار تجمیعی و وضعیت پرونده‌های مجاز. مدیریت کامل محتوا، مالی و مشتریان در این محیط فعال نیست.</small>');
+ return response('<header><div><strong>دیبامدیا | محیط کار</strong><br><small>'+esc(user.email)+'</small></div><form method="post" action="/staff/logout"><input type="hidden" name="csrf" value="'+esc(user.csrf)+'"><button>خروج</button></form></header><h1>'+esc(spec.title)+'</h1><p>'+esc(spec.description)+'</p><div class="cards">'+cards.join('')+'</div>'+(canUseWork(user)?'<p><a href="/staff/work">ورود به کارتابل شخصی</a></p>':'') +'<p>'+recordsLinks(user)+'</p>'+publicDocs+'<small>آمار و پرونده‌های مجاز؛ داده‌ها فقط در staging ثبت می‌شوند.</small>');
 }
 export async function staffPreview(request,env){
  const url=new URL(request.url);
@@ -107,9 +108,11 @@ export async function staffPreview(request,env){
   if(path==='/staff/')return redirect('/staff');
  }
  if(isManagementPath(path))return manageStaging(request,env,{response,message,redirect,readForm,esc});
+ const recordMatch=path.match(/^\/staff\/records\/(members|contracts|catalog|content)(?:\/(create|[0-9a-f-]{36}\/state))?$/);
  const detailMatch=path.match(/^\/staff\/work\/([0-9a-f-]{36})(?:\/(transition|assign))?$/);
  const workRoute=path==='/staff/work'||path==='/staff/work/create'||(detailMatch&&validWorkId(detailMatch[1]));
- if((!['/staff','/staff/login','/staff/logout'].includes(path)&&!workRoute)||url.search)return message('صفحه یافت نشد',404);
+ if((!['/staff','/staff/login','/staff/logout'].includes(path)&&!workRoute&&!recordMatch)||url.search)return message('صفحه یافت نشد',404);
+ if(recordMatch){const expected=recordMatch[2]?'POST':'GET';if(method!==expected)return message('روش نامعتبر',405,{Allow:expected});}
  if(workRoute){
   const expected=path==='/staff/work/create'||detailMatch?.[2]?'POST':'GET';
   if(method!==expected)return message('روش نامعتبر',405,{Allow:expected});
@@ -135,6 +138,15 @@ export async function staffPreview(request,env){
    try{data=await readForm(request,['csrf']);}catch{return message('درخواست نامعتبر',400);}
    const ended=await logoutStaff(db,request,data.csrf);
    return ended?redirect('/staff/login',{'Set-Cookie':ended.setCookie}):message('درخواست نامعتبر',403);
+  }
+  if(recordMatch){
+   const kind=recordMatch[1],action=recordMatch[2];
+   if(!canReadRecords(user,kind))return message('دسترسی غیرمجاز',403);
+   if(!action)return response(await recordsView(db,user,kind));
+   let data;try{data=await readForm(request,action==='create'?['csrf','title','description']:['csrf','revision','state'],8192);}catch{return message('درخواست نامعتبر',400);}
+   if(!await verifyStaffCsrf(request,data.csrf))return message('درخواست نامعتبر',403);
+   const ok=action==='create'?await createRecord(db,user,kind,data):await transitionRecord(db,user,kind,action.split('/')[0],data);
+   return ok?redirect('/staff/records/'+kind):message('عملیات انجام نشد',409);
   }
   if(workRoute){
    if(!canUseWork(user))return message('دسترسی غیرمجاز',403);

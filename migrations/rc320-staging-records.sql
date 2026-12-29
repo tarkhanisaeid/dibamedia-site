@@ -1,0 +1,4 @@
+-- STAGING ONLY. Never apply to CMS_DB.
+CREATE TABLE IF NOT EXISTS staging_records (id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN ('members','contracts','catalog','content')), owner_id TEXT NOT NULL REFERENCES admin_staff(id), title TEXT NOT NULL, description TEXT NOT NULL, state TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>=1), updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS staging_records_scope ON staging_records(kind,owner_id,state,updated_at);
+CREATE TABLE IF NOT EXISTS staging_record_events (id TEXT PRIMARY KEY, record_id TEXT NOT NULL REFERENCES staging_records(id), actor_id TEXT NOT NULL REFERENCES admin_staff(id), from_state TEXT, to_state TEXT NOT NULL, revision INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(record_id,revision));
