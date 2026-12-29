@@ -436,7 +436,10 @@ test('RC3.22 one-time owner handover rejects bad origin, invalid/expired code, a
  const path='/staff/manage/claim';
  assert.equal((await worker.fetch(get(path),{...env,STAFF_OWNER_CLAIM:undefined})).status,404);
  assert.equal((await worker.fetch(get(path),{...env,STAFF_OWNER_CLAIM:JSON.stringify({digest,expires:Date.now()-1000})})).status,404);
- assert.equal((await worker.fetch(get(path),env)).status,200);
+ const formPage=await worker.fetch(get(path),env);
+ assert.equal(formPage.status,200);
+ assert.equal(formPage.headers.get('Referrer-Policy'),'same-origin');
+ assert.equal((await worker.fetch(post(path,{code},'',{Origin:'null'}),env)).status,403);
  assert.equal((await worker.fetch(post(path,{code:'c'.repeat(64)}),env)).status,403);
  assert.equal((await worker.fetch(post(path,{code},'',{Origin:'https://foreign.example'}),env)).status,403);
  const x=await worker.fetch(post(path,{code}),env);

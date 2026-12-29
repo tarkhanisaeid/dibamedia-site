@@ -20,7 +20,9 @@ export async function ownerClaim(request,env,auth,ui){
  if(request.method==='GET'){
   const claimed=await db.prepare('SELECT 1 AS n FROM staging_owner_claims WHERE digest=?').bind(config.digest).first();
   if(claimed)return message('دعوت یک‌بارمصرف استفاده شده است',410);
-  return response('<article class="login"><h1>تحویل امن مدیریت دیبامدیا</h1><p>کد یک‌بارمصرف را وارد کنید. کلید فقط یک بار روی این صفحه نمایش داده می‌شود؛ آن را در مدیر رمز خود ذخیره کنید.</p><form method="post" action="/staff/manage/claim"><label>کد تحویل<input name="code" type="password" dir="ltr" minlength="64" maxlength="64" autocomplete="off" required></label><button>دریافت دسترسی مدیریت</button></form></article>',200,{'Referrer-Policy':'no-referrer'});
+  // On form POST, no-referrer can cause browsers to send Origin: null.
+  // same-origin preserves the origin check without leaking external referrers.
+  return response('<article class="login"><h1>تحویل امن مدیریت دیبامدیا</h1><p>کد یک‌بارمصرف را وارد کنید. کلید فقط یک بار روی این صفحه نمایش داده می‌شود؛ آن را در مدیر رمز خود ذخیره کنید.</p><form method="post" action="/staff/manage/claim"><label>کد تحویل<input name="code" type="password" dir="ltr" minlength="64" maxlength="64" autocomplete="off" required></label><button>دریافت دسترسی مدیریت</button></form></article>',200,{'Referrer-Policy':'same-origin'});
  }
  if(request.method!=='POST')return message('روش نامعتبر',405,{Allow:'GET, POST'});
  if(!validOrigin(request))return message('درخواست نامعتبر',403);
@@ -33,5 +35,5 @@ export async function ownerClaim(request,env,auth,ui){
  if(!session)return message('مدیریت در دسترس نیست',503);
  const result=await db.prepare('INSERT OR IGNORE INTO staging_owner_claims(digest) VALUES (?)').bind(config.digest).run();
  if(result.meta.changes!==1)return message('دعوت یک‌بارمصرف استفاده شده است',410);
- return response('<article><h1>دسترسی مدیریت آماده است</h1><p>این کلید دائمی محیط آزمایشی است. آن را در مدیر رمز شخصی ذخیره کنید؛ پس از خروج دوباره با همین کلید وارد شوید. کد تحویل دیگر معتبر نیست.</p><code dir="ltr">'+esc(auth.CMS_ADMIN_KEY)+'</code><p><a href="/staff/manage/project">ورود به داشبورد راهبری</a> · <a href="/staff/manage">مدیریت حساب کارکنان</a></p></article>',200,{'Set-Cookie':session,'Referrer-Policy':'no-referrer'});
+ return response('<article><h1>دسترسی مدیریت آماده است</h1><p>این کلید دائمی محیط آزمایشی است. آن را در مدیر رمز شخصی ذخیره کنید؛ پس از خروج دوباره با همین کلید وارد شوید. کد تحویل دیگر معتبر نیست.</p><code dir="ltr">'+esc(auth.CMS_ADMIN_KEY)+'</code><p><a href="/staff/manage/project">ورود به داشبورد راهبری</a> · <a href="/staff/manage">مدیریت حساب کارکنان</a></p></article>',200,{'Set-Cookie':session,'Referrer-Policy':'same-origin'});
 }
