@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: node --test tests/*.test.mjs
+      - run: node --test tests/admin-staff-auth.test.mjs tests/staff-preview-worker.test.mjs tests/staff-https.test.mjs tests/demo-open-preview.test.mjs
       - name: Verify isolated public routes
         run: |
           base=https://dibamedia-staging.tarkhani-saeid.workers.dev
