@@ -26,17 +26,18 @@ export async function attemptStaffLogin(db,request,secret,email,key){
   const reserved=await db.prepare("INSERT INTO admin_staff_login_limits(bucket_key,expires_at,attempts) VALUES(?,?,1) ON CONFLICT(bucket_key) DO UPDATE SET attempts=attempts+1 WHERE attempts<? RETURNING attempts").bind(digest,end,LIMIT).first();
   await db.prepare("DELETE FROM admin_staff_login_limits WHERE bucket_key IN (SELECT bucket_key FROM admin_staff_login_limits WHERE expires_at<=? ORDER BY expires_at LIMIT 100)").bind(now).run();
   if(!reserved)return {status:429,retryAfter:Math.max(1,end-now)};
-  const result=await loginStaff(db,request,email,key);
+  const result=await loginStaff(db,request,email,key,secret);
   return result?{status:303,setCookie:result.setCookie}:{status:403};
  }catch{return {status:503};}
 }
 
 // Template only: this form is not served until the controller is integrated.
 export function staffLoginView({includeAdminLink=true}={}){
- return '<article class="login" dir="rtl" lang="fa"><h1>دیبامدیا | ورود کارکنان</h1><form method="post" action="/staff/login"><label>ایمیل سازمانی<input type="email" name="email" autocomplete="username" maxlength="254" required></label><label>کلید اختصاصی<input type="password" dir="ltr" name="key" autocomplete="current-password" minlength="64" maxlength="64" required></label><button>ورود به محیط کار</button></form>'+(includeAdminLink?'<a href="/admin/login">ورود مدیر</a>':'')+'</article>';
+ return '<article class="login" dir="rtl" lang="fa"><h1>دیبامدیا | ورود کارکنان</h1><form method="post" action="/staff/login"><label>ایمیل سازمانی<input type="email" name="email" autocomplete="username" maxlength="254" required></label><label>رمز عبور<input type="password" dir="ltr" name="key" autocomplete="current-password" minlength="12" maxlength="128" required></label><button>ورود به محیط کار</button></form><p><a href="/staff/forgot">رمز عبور را فراموش کرده‌ام</a></p>'+(includeAdminLink?'<a href="/admin/login">ورود مدیر</a>':'')+'</article>';
 }
 const links=[['/admin/tasks','وظایف'],['/admin/inquiries','درخواست‌ها'],['/admin/catalog','کاتالوگ'],['/admin/content','محتوا'],['/admin/history','تاریخچه'],['/admin/media','رسانه']];
 export function staffWorkspaceLinks(actor){
  if(!actor||actor.role==='admin')return [];
  return links.filter(([path])=>permittedRoute(actor,path,'GET')).map(([path,label])=>({path,label}));
 }
+

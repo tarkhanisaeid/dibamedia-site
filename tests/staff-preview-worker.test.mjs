@@ -452,3 +452,39 @@ test('RC3.22 one-time owner handover rejects bad origin, invalid/expired code, a
  assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM staging_owner_claims').get().n,1);
  }finally{f.sql.close();}
 });
+
+test('RC3.23 normal passwords, owner login, manager recovery and role changes',async()=>{
+ const f=fixture(),base='/staff/manage',key='a'.repeat(64),owner='OwnerPassword-test-2026!';
+ try{
+ const env={...f.env,STAFF_STAGING_ADMIN_KEY:key,STAFF_OWNER_PASSWORD:owner};
+ assert.equal((await worker.fetch(post(base+'/login',{key:'wrong-owner-password'}),env)).status,403);
+ const signed=await worker.fetch(post(base+'/login',{key:owner}),env);
+ assert.equal(signed.status,303);
+ const ac=signed.headers.get('Set-Cookie').split(';')[0];
+ const page=await worker.fetch(get(base,ac),env);
+ const html=await page.text();assert.match(html,/create-password/);
+ const csrf=html.match(/name="csrf" value="([a-f0-9]{64})"/)[1];
+ const password='Temporary-Persian-2026!',email='normal@example.invalid';
+ const d={csrf,email,display_name:'Normal account',role:'viewer',password};
+ assert.equal((await worker.fetch(post(base+'/create-password',{...d,password:'short'},ac),env)).status,400);
+ assert.equal((await worker.fetch(post(base+'/create-password',d),env)).status,403);
+ assert.equal((await worker.fetch(post(base+'/create-password',d,ac),env)).status,303);
+ const row=f.sql.prepare('SELECT id,status,revision,credential_digest FROM admin_staff WHERE email=?').get(email);
+ assert.equal(row.status,'active');assert.match(row.credential_digest,/^p1\$/);assert.notEqual(row.credential_digest,password);
+ const staff=await login(env,{email,key:password});
+ assert.equal((await worker.fetch(get('/staff',staff),env)).status,200);
+ assert.equal((await worker.fetch(get('/staff/work',staff),env)).status,403);
+ const mutate=(action,revision,more)=>worker.fetch(post(base+'/'+action,{csrf,id:row.id,revision:String(revision),...more},ac),env);
+ assert.equal((await mutate('role',row.revision,{role:'commercial_manager'})).status,303);
+ assert.equal((await worker.fetch(get('/staff',staff),env)).status,303);
+ const promoted=await login(env,{email,key:password});
+ assert.equal((await worker.fetch(get('/staff/work',promoted),env)).status,200);
+ const next='New-password-2026!';
+ assert.equal((await mutate('reset-password',row.revision+1,{password:next})).status,303);
+ assert.equal((await worker.fetch(get('/staff',promoted),env)).status,303);
+ assert.equal((await worker.fetch(post('/staff/login',{email,key:password}),env)).status,403);
+ const fresh=await login(env,{email,key:next});
+ assert.equal((await worker.fetch(get('/staff/work',fresh),env)).status,200);
+ assert.equal((await worker.fetch(get('/staff/forgot'),env)).status,200);
+ }finally{f.sql.close();}
+});

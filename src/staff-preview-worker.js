@@ -106,14 +106,15 @@ export async function staffPreview(request,env){
  // required on the destination; never normalize POSTs or arbitrary queries.
  if(method==='GET'&&(!url.search||url.search==='?utm_source=chatgpt.com')){
   const canonical=path==='/'?'/staff/login':path.replace(/\/$/,'');
-  const entries=['/staff/login','/staff','/staff/work','/staff/project','/staff/manage','/staff/manage/project','/staff/manage/claim',...['members','contracts','catalog','content'].map(k=>'/staff/records/'+k)];
+  const entries=['/staff/login','/staff/forgot','/staff','/staff/work','/staff/project','/staff/manage','/staff/manage/project','/staff/manage/claim',...['members','contracts','catalog','content'].map(k=>'/staff/records/'+k)];
   if(entries.includes(canonical)&&(path!==canonical||url.search))return redirect(canonical);
  }
  if(isManagementPath(path))return manageStaging(request,env,{response,message,redirect,readForm,esc});
  const recordMatch=path.match(/^\/staff\/records\/(members|contracts|catalog|content)(?:\/(create|[0-9a-f-]{36}\/state))?$/);
  const detailMatch=path.match(/^\/staff\/work\/([0-9a-f-]{36})(?:\/(transition|assign))?$/);
  const workRoute=path==='/staff/work'||path==='/staff/work/create'||(detailMatch&&validWorkId(detailMatch[1]));
- if((!['/staff','/staff/login','/staff/logout','/staff/project'].includes(path)&&!workRoute&&!recordMatch)||url.search)return message('صفحه یافت نشد',404);
+ if((!['/staff','/staff/login','/staff/forgot','/staff/logout','/staff/project'].includes(path)&&!workRoute&&!recordMatch)||url.search)return message('صفحه یافت نشد',404);
+ if(path==='/staff/forgot'){return method==='GET'?response('<article class="login"><h1>بازیابی رمز عبور</h1><p>در این نسخه مدیر سامانه می‌تواند رمز جدید برای شما تعیین کند. از مدیر دیبامدیا درخواست بازنشانی کنید؛ نیازی به ارسال رمز قبلی نیست.</p><p>ارسال خودکار کد هنوز فعال نیست.</p><a href="/staff/login">بازگشت به ورود</a></article>'):message('روش نامعتبر',405,{Allow:'GET'});}
  if(path==='/staff/project'&&method!=='GET')return message('روش نامعتبر',405,{Allow:'GET'});
  if(recordMatch){const expected=recordMatch[2]?'POST':'GET';if(method!==expected)return message('روش نامعتبر',405,{Allow:expected});}
  if(workRoute){
@@ -130,7 +131,7 @@ export async function staffPreview(request,env){
    const result=await attemptStaffLogin(db,request,env.STAFF_RATE_KEY,data.email,data.key);
    if(result.status===303)return redirect('/staff',{'Set-Cookie':result.setCookie});
    if(result.status===429)return login('تعداد تلاش‌ها زیاد است. کمی بعد دوباره تلاش کنید.',429,{'Retry-After':String(result.retryAfter)});
-   if(result.status===403)return login('ایمیل یا کلید ورود نامعتبر است.',403);
+   if(result.status===403)return login('ایمیل یا رمز عبور نامعتبر است.',403);
    return login('ورود موقتاً در دسترس نیست.',503);
   }
   const user=await staffIdentity(db,request);

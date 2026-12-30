@@ -11,6 +11,29 @@ const unhex = value => Uint8Array.from(value.match(/../g), b => parseInt(b,16));
 const sha256 = async value => hex(await crypto.subtle.digest('SHA-256',enc.encode(value)));
 const validRole = role => role !== 'admin' && roles.includes(role);
 
+// Versioned password verifier; old 256-bit keys remain valid. Pepper is a
+// Worker-only secret; the database contains only a salt and derived verifier.
+const passwordOk=p=>typeof p==='string'&&p.length>=12&&p.length<=128;
+async function derivePassword(password,pepper,salt){
+ if(!passwordOk(password)||!HEX.test(pepper))throw new TypeError('Invalid password');
+ const hk=await crypto.subtle.importKey('raw',unhex(pepper),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ const seed=await crypto.subtle.sign('HMAC',hk,enc.encode('diba-staff-password:v1\n'+password));
+ const pk=await crypto.subtle.importKey('raw',seed,'PBKDF2',false,['deriveBits']);
+ return hex(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:unhex(salt),iterations:100000},pk,256));
+}
+export async function passwordDigest(password,pepper){
+ const salt=hex(crypto.getRandomValues(new Uint8Array(16)));
+ return 'p1$'+salt+'$'+await derivePassword(password,pepper,salt);
+}
+export async function matchesPassword(password,pepper,stored){
+ if(!passwordOk(password)||!HEX.test(pepper)||typeof stored!=='string'||!/^p1\$[a-f0-9]{32}\$[a-f0-9]{64}$/.test(stored))return false;
+ const [,salt,expected]=stored.split('$');
+ const actual=await derivePassword(password,pepper,salt);
+ const k=await crypto.subtle.importKey('raw',unhex(expected),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ const a=await crypto.subtle.importKey('raw',unhex(actual),{name:'HMAC',hash:'SHA-256'},false,['verify']);
+ return crypto.subtle.verify('HMAC',a,await crypto.subtle.sign('HMAC',k,enc.encode('compare')),enc.encode('compare'));
+}
+
 function secureOrigin(request){
  const url = new URL(request.url);
  return url.protocol === 'https:' ? url.origin : null;
@@ -37,12 +60,19 @@ export const clearStaffCookie = () => cookie('',0);
 
 // Credential is the 256-bit generated key from createStaff, never a human password.
 // No account activation here; disabled accounts cannot establish a session.
-export async function loginStaff(db,request,email,key){
+export async function loginStaff(db,request,email,key,pepper){
  const origin=secureOrigin(request);
- if(!validPost(request,origin)||typeof email!=='string'||typeof key!=='string'||!HEX.test(key))return null;
+ if(!validPost(request,origin)||typeof email!=='string'||typeof key!=='string'||!passwordOk(key))return null;
  email=email.trim().toLowerCase();
  if(!email||email.length>254)return null;
- const credential=await sha256(key);
+ let credential;
+ if(HEX.test(key))credential=await sha256(key);
+ // The exact verifier still has to match in the atomic session INSERT.
+ if(HEX.test(pepper)){
+  const row=await db.prepare("SELECT credential_digest FROM admin_staff WHERE email=? COLLATE NOCASE AND status='active'").bind(email).first();
+  if(row?.credential_digest?.startsWith('p1$')&&await matchesPassword(key,pepper,row.credential_digest))credential=row.credential_digest;
+ }
+ if(!credential)return null;
  const token=hex(crypto.getRandomValues(new Uint8Array(32)));
  const digest=await tokenDigest(origin,token);
  // Check credential and status within the atomic write, not in a prior read.
@@ -76,3 +106,4 @@ export async function logoutStaff(db,request,submitted){
  await db.prepare("UPDATE admin_staff_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE token_digest=? AND revoked_at IS NULL").bind(await tokenDigest(origin,token)).run();
  return {setCookie:clearStaffCookie()};
 }
+
