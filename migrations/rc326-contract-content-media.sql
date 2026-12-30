@@ -1,0 +1,3 @@
+CREATE TABLE IF NOT EXISTS staging_record_details (record_id TEXT PRIMARY KEY REFERENCES staging_records(id), payload TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS staging_media_assets (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES admin_staff(id), title TEXT NOT NULL, alt_fa TEXT NOT NULL, alt_en TEXT NOT NULL, mime TEXT NOT NULL, body TEXT NOT NULL, url TEXT NOT NULL DEFAULT '', byte_size INTEGER NOT NULL, revision INTEGER NOT NULL DEFAULT 1, archived INTEGER NOT NULL DEFAULT 0 CHECK(archived IN (0,1)), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS staging_media_owner ON staging_media_assets(owner_id,created_at);

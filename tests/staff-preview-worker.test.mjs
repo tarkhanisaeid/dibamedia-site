@@ -8,6 +8,7 @@ import {staffIdentity} from '../src/admin-staff-auth.js';
 import {staffWorkSchema} from '../src/staff-work-schema.js';
 import {recordsSchema} from '../src/staff-records.js';
 import {projectSchema} from '../src/staff-project.js';
+import {extensionSchema} from '../src/staff-extensions.js';
 import {ownerClaimSchema} from '../src/staff-owner-claim.js';
 import {createWork,listWork,transitionWork,workDetail} from '../src/staff-work.js';
 const origin='https://staff-preview.example';
@@ -15,7 +16,7 @@ const actor={email:'dibamedia-admin',role:'admin'};
 function fixture(){
  const sql=new DatabaseSync(':memory:');
  sql.exec('PRAGMA foreign_keys=ON');
- for(const stmt of [...staffSchema,...staffWorkSchema,...recordsSchema,...projectSchema,...ownerClaimSchema])sql.exec(stmt);
+ for(const stmt of [...staffSchema,...staffWorkSchema,...recordsSchema,...projectSchema,...ownerClaimSchema,...extensionSchema])sql.exec(stmt);
  // Minimal tables mirroring the columns observed in production source.
  sql.exec(`
  CREATE TABLE ip_catalog(status TEXT, private_notes TEXT);
@@ -64,7 +65,7 @@ test('preview is off by default, bound to exact origin and independent DB, refus
   assert.equal((await worker.fetch(get('/staff/login'),env)).status,404);
  }
  assert.equal((await worker.fetch(get('/staff/login','','http://staff-preview.example'),f.env)).status,404);
- for(const path of ['/admin','/admin/users','/staff/media','/staff?role=admin','/staff?x=1']){
+ for(const path of ['/admin','/admin/users','/staff/unknown','/staff?role=admin','/staff?x=1']){
   assert.equal((await worker.fetch(get(path),f.env)).status,404);
  }
  assert.equal(f.reads.length,0);
@@ -509,4 +510,47 @@ test('RC3.25 record details, editing, revision history and owner/CSRF boundaries
  assert.equal(f.sql.prepare('SELECT revision FROM staging_records').get().revision,2);
  assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM staging_record_events').get().n,2);
  }finally{f.sql.close();}
+});
+
+test('RC3.26 contract metadata, deadlines, bilingual editor, media upload and publication scope',async()=>{
+ const f=fixture();try{
+ const m=await provision(f.db,'commercial_manager','contract'),c=await provision(f.db,'content_manager','editor'),v=await provision(f.db,'viewer','media');
+ const mc=await login(f.env,m),cc=await login(f.env,c),vc=await login(f.env,v);
+ const csrf=async cookie=>(await (await worker.fetch(get('/staff',cookie),f.env)).text()).match(/name="csrf" value="([a-f0-9]{64})"/)[1];
+ const mt=await csrf(mc),ct=await csrf(cc),vt=await csrf(vc);
+ const create=async (kind,token,cookie)=>{assert.equal((await worker.fetch(post('/staff/records/'+kind+'/create',{csrf:token,title:'Sample '+kind,description:'Synthetic'},cookie),f.env)).status,303);return f.sql.prepare('SELECT id FROM staging_records WHERE kind=?').get(kind).id};
+ const cid=await create('contracts',mt,mc),base='/staff/records/contracts/'+cid;
+ const contract={csrf:mt,revision:'1',party:'Sample party',number:'QA-1',start:'2026-12-30',end:'2027-01-31',currency:'IRT',amount:'1000',notes:'Terms',document_url:''};
+ assert.equal((await worker.fetch(post(base+'/details',{...contract,end:'2026-01-01'},mc),f.env)).status,409);
+ assert.equal((await worker.fetch(post(base+'/details',{...contract,csrf:ct},cc),f.env)).status,403);
+ assert.equal((await worker.fetch(post(base+'/details',contract,mc),f.env)).status,303);
+ assert.equal((await worker.fetch(post(base+'/details',contract,mc),f.env)).status,409);
+ const obligation={csrf:mt,revision:'2',action:'add',item:'',title:'Delivery',who:'Sample manager',due:'2027-01-15'};
+ assert.equal((await worker.fetch(post(base+'/obligation',obligation,mc),f.env)).status,303);
+ const item=JSON.parse(f.sql.prepare('SELECT payload FROM staging_record_details WHERE record_id=?').get(cid).payload).obligations[0].id;
+ assert.equal((await worker.fetch(post(base+'/obligation',{...obligation,revision:'3',action:'toggle',item},mc),f.env)).status,303);
+ assert.match(await (await worker.fetch(get(base,mc),f.env)).text(),/انجام‌شده/);
+ assert.equal((await worker.fetch(get('/staff/media',mc),f.env)).status,403);
+ const form=new FormData();form.set('csrf',ct);form.set('title','QA image');form.set('alt_fa','تصویر آزمایشی');form.set('alt_en','Sample image');
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jr1sAAAAASUVORK5CYII=','base64');
+ form.set('file',new Blob([png],{type:'image/png'}),'sample.png');
+ const upload=new Request(origin+'/staff/media/upload',{method:'POST',headers:{Origin:origin,Cookie:cc},body:form});
+ assert.equal((await worker.fetch(upload,f.env)).status,303);
+ const aid=f.sql.prepare('SELECT id FROM staging_media_assets').get().id;
+ assert.equal((await worker.fetch(post('/staff/media/edit',{csrf:ct,id:aid,revision:'1',title:'Updated QA image',alt_fa:'نمونه',alt_en:'Sample',archived:'0'},cc),f.env)).status,303);
+ assert.equal((await worker.fetch(get('/staff/media/'+aid,vc),f.env)).status,404);
+ const bin=await worker.fetch(get('/staff/media/'+aid,cc),f.env);assert.equal(bin.status,200);assert.deepEqual(Buffer.from(await bin.arrayBuffer()),png);
+ assert.equal((await worker.fetch(post('/staff/media/link',{csrf:ct,title:'Unsafe',alt_fa:'',alt_en:'',url:'javascript:alert(1)'},cc),f.env)).status,409);
+ const id=await create('content',ct,cc),p='/staff/records/content/'+id;
+ const content={csrf:ct,revision:'1',title_fa:'عنوان',body_fa:'متن <script>',title_en:'English title',body_en:'English sample',section:'news',asset:aid};
+ assert.equal((await worker.fetch(post(p+'/details',content,cc),f.env)).status,303);
+ assert.equal((await worker.fetch(get(p+'/preview',vc),f.env)).status,404);
+ const preview=await (await worker.fetch(get(p+'/preview',cc),f.env)).text();assert.match(preview,/English sample/);assert.match(preview,/&lt;script&gt;/);assert.doesNotMatch(preview,/<script>/);
+ assert.equal((await worker.fetch(post(p+'/state',{csrf:ct,revision:'2',state:'published'},cc),f.env)).status,303);
+ assert.equal((await worker.fetch(get(p+'/preview',vc),f.env)).status,200);
+ assert.equal((await worker.fetch(get('/staff/media/'+aid,vc),f.env)).status,200);
+ assert.equal((await worker.fetch(post(p+'/details',{...content,csrf:vt,revision:'3'},vc),f.env)).status,409);
+ assert.equal((await worker.fetch(post(p+'/state',{csrf:ct,revision:'3',state:'withdrawn'},cc),f.env)).status,303);
+ assert.equal((await worker.fetch(get('/staff/media/'+aid,vc),f.env)).status,404);
+ }finally{f.sql.close()}
 });
