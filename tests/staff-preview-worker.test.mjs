@@ -1,3 +1,4 @@
+import {businessSchema} from '../src/staff-business.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
@@ -16,7 +17,7 @@ const actor={email:'dibamedia-admin',role:'admin'};
 function fixture(){
  const sql=new DatabaseSync(':memory:');
  sql.exec('PRAGMA foreign_keys=ON');
- for(const stmt of [...staffSchema,...staffWorkSchema,...recordsSchema,...projectSchema,...ownerClaimSchema,...extensionSchema])sql.exec(stmt);
+ for(const stmt of [...staffSchema,...staffWorkSchema,...recordsSchema,...projectSchema,...ownerClaimSchema,...extensionSchema,...businessSchema])sql.exec(stmt);
  // Minimal tables mirroring the columns observed in production source.
  sql.exec(`
  CREATE TABLE ip_catalog(status TEXT, private_notes TEXT);
@@ -553,4 +554,38 @@ test('RC3.26 contract metadata, deadlines, bilingual editor, media upload and pu
  assert.equal((await worker.fetch(post(p+'/state',{csrf:ct,revision:'3',state:'withdrawn'},cc),f.env)).status,303);
  assert.equal((await worker.fetch(get('/staff/media/'+aid,vc),f.env)).status,404);
  }finally{f.sql.close()}
+});
+test('RC3.27 CRM and finance: scoped customers, assignment, immutable contract amount, installment and receipt limits',async()=>{
+ const f=fixture();try{
+ const m=await provision(f.db,'commercial_manager','27'), m2=await provision(f.db,'commercial_manager','28'), o=await provision(f.db,'commercial_operator','27'), fin=await provision(f.db,'finance_officer','27'), fin2=await provision(f.db,'finance_officer','28');
+ const [mc,mc2,oc,fc,fc2]=await Promise.all([m,m2,o,fin,fin2].map(x=>login(f.env,x)));
+ const token=async c=>(await (await worker.fetch(get('/staff',c),f.env)).text()).match(/name="csrf" value="([a-f0-9]{64})"/)[1];
+ const [mt,ot,ft,ft2]=await Promise.all([mc,oc,fc,fc2].map(token));
+ const send=async(k,a,c,t,d,status=303)=>assert.equal((await worker.fetch(post('/staff/'+k+'/'+a,{csrf:t,...d},c),f.env)).status,status,a);
+ const page=async(k,c)=>(await worker.fetch(get('/staff/'+k,c),f.env)).text();
+ await send('crm','customer',mc,mt,{name:'RC27_CUSTOMER',contact:'sample@example.invalid',notes:'sample'});
+ const customer=f.sql.prepare('SELECT id FROM staging_crm_customers').get().id;
+ const contract=crypto.randomUUID();
+ f.sql.prepare("INSERT INTO staging_records(id,kind,owner_id,title,description,state,revision) VALUES(?,'contracts',?,'RC27_CONTRACT','sample','ready',1)").run(contract,m.id);
+ f.sql.prepare('INSERT INTO staging_record_details(record_id,payload) VALUES(?,?)').run(contract,JSON.stringify({amount:'1000',currency:'IRT'}));
+ await send('crm','opportunity',mc,mt,{customer,title:'RC27_OPP',stage:'negotiation',amount:'1200',currency:'IRT',next_date:'2027-01-01',assignee:o.id,contract});
+ const op=f.sql.prepare('SELECT id FROM staging_crm_opportunities').get().id;
+ assert.match(await page('crm',oc),/RC27_OPP/);assert.doesNotMatch(await page('crm',mc2),/RC27_CUSTOMER/);
+ await send('crm','interaction',oc,ot,{id:op,event_date:'2026-12-30',note:'RC27_NOTE'});
+ assert.match(await page('crm',mc),/RC27_NOTE/);
+ assert.equal((await worker.fetch(get('/staff/crm',fc),f.env)).status,403);
+ await send('finance','handoff',mc,mt,{contract,officer:fin.id});
+ await send('finance','handoff',mc,mt,{contract,officer:fin.id},409);
+ const c=f.sql.prepare('SELECT * FROM staging_finance_cases').get();
+ assert.equal(c.amount,1000);assert.match(await page('finance',fc),/RC27_CONTRACT/);assert.doesNotMatch(await page('finance',fc2),/RC27_CONTRACT/);
+ await send('finance','installment',fc2,ft2,{id:c.id,label:'X',due_date:'2027-01-01',amount:'1'},409);
+ await send('finance','installment',fc,ft,{id:c.id,label:'first',due_date:'2027-01-01',amount:'600'});
+ await send('finance','installment',fc,ft,{id:c.id,label:'over',due_date:'2027-01-01',amount:'401'},409);
+ const i=f.sql.prepare('SELECT id FROM staging_finance_installments').get().id;
+ await send('finance','payment',fc,ft,{id:i,paid_date:'2026-12-30',amount:'200',reference:'RC27_RECEIPT'});
+ await send('finance','payment',fc,ft,{id:i,paid_date:'2026-12-30',amount:'200',reference:'RC27_RECEIPT'},409);
+ await send('finance','payment',fc,ft,{id:i,paid_date:'2026-12-30',amount:'401',reference:'over'},409);
+ assert.match(await page('finance',mc),/RC27_RECEIPT/);
+ assert.equal(f.sql.prepare('SELECT SUM(amount) n FROM staging_finance_payments').get().n,200);
+ }finally{f.sql.close();}
 });

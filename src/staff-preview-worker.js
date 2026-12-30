@@ -1,3 +1,4 @@
+import {businessAllowed,businessFields,businessLinks,businessView,businessAction} from './staff-business.js';
 // Standalone preview entry point; the production Worker (index.js) does not
 // import this file. Never bind this preview to the production CMS database.
 import {isManagementPath,manageStaging} from './staff-staging-management.js';
@@ -91,7 +92,7 @@ async function dashboard(db,user){
   const labels={assigned:'تخصیص‌یافته',in_progress:'در حال انجام',submitted:'ارسال‌شده برای بررسی',approved:'تأییدشده'};
   cards.push(...Object.entries(counts).map(([stage,n])=>'<section class="card" data-work-stage="'+stage+'"><span>'+labels[stage]+'</span><strong class="value">'+esc(n.toLocaleString('fa-IR'))+'</strong></section>'));
  }
- const scoped=await recordDashboard(db,user)+(mediaAllowed(user)?'<p><a href="/staff/media">کتابخانه و بارگذاری رسانه</a></p>':'');
+ const scoped=await recordDashboard(db,user)+businessLinks(user)+(mediaAllowed(user)?'<p><a href="/staff/media">کتابخانه و بارگذاری رسانه</a></p>':'');
  const project=await staffProjectView(db,user);
  const publicDocs='<p><a href="https://dibamedia-site.tarkhani-saeid.workers.dev/documents/" rel="noreferrer">اسناد عمومی، راهبرد و شرایط عضویت</a></p>';
  return response('<header><div><strong>دیبامدیا | محیط کار</strong><br><small>'+esc(user.email)+'</small></div><form method="post" action="/staff/logout"><input type="hidden" name="csrf" value="'+esc(user.csrf)+'"><button>خروج</button></form></header><h1>'+esc(spec.title)+'</h1><p>'+esc(spec.description)+'</p><small>شمارش داده‌های آزمایشی؛ نه آمار سایت اصلی</small><div class="cards">'+cards.join('')+'</div>'+scoped+(canUseWork(user)?'<p><a href="/staff/work">ورود به کارتابل شخصی</a></p>':'') +'<p>'+recordsLinks(user)+'</p>' +publicDocs+project+(maySeeProject(user)?'<p><a href="/staff/project">همه گزارش‌های پروژه</a></p>':'')+'<small>آمار و پرونده‌های مجاز؛ داده‌ها فقط در staging ثبت می‌شوند.</small>');
@@ -107,18 +108,20 @@ export async function staffPreview(request,env){
  // required on the destination; never normalize POSTs or arbitrary queries.
  if(method==='GET'&&(!url.search||url.search==='?utm_source=chatgpt.com')){
   const canonical=path==='/'?'/staff/login':path.replace(/\/$/,'');
-  const entries=['/staff/login','/staff/forgot','/staff/media','/staff','/staff/work','/staff/project','/staff/manage','/staff/manage/project','/staff/manage/claim',...['members','contracts','catalog','content'].map(k=>'/staff/records/'+k)];
+  const entries=['/staff/login','/staff/forgot','/staff/media','/staff/crm','/staff/finance','/staff','/staff/work','/staff/project','/staff/manage','/staff/manage/project','/staff/manage/claim',...['members','contracts','catalog','content'].map(k=>'/staff/records/'+k)];
   if(entries.includes(canonical)&&(path!==canonical||url.search))return redirect(canonical);
  }
  if(isManagementPath(path))return manageStaging(request,env,{response,message,redirect,readForm,esc});
  const recordMatch=path.match(/^\/staff\/records\/(members|contracts|catalog|content)(?:\/(create|[0-9a-f-]{36}(?:\/(?:state|edit|details|obligation|preview))?))?$/);
+ const businessMatch=path.match(/^\/staff\/(crm|finance)(?:\/(customer|edit_customer|opportunity|edit_opportunity|interaction|handoff|installment|payment))?$/);
  const mediaMatch=path.match(/^\/staff\/media(?:\/(upload|link|edit|[a-f0-9-]{36}))?$/);
  const detailMatch=path.match(/^\/staff\/work\/([0-9a-f-]{36})(?:\/(transition|assign))?$/);
  const workRoute=path==='/staff/work'||path==='/staff/work/create'||(detailMatch&&validWorkId(detailMatch[1]));
- if((!['/staff','/staff/login','/staff/forgot','/staff/logout','/staff/project'].includes(path)&&!workRoute&&!recordMatch&&!mediaMatch)||url.search)return message('صفحه یافت نشد',404);
+ if((!['/staff','/staff/login','/staff/forgot','/staff/logout','/staff/project'].includes(path)&&!workRoute&&!recordMatch&&!mediaMatch&&!businessMatch)||url.search)return message('صفحه یافت نشد',404);
  if(path==='/staff/forgot'){return method==='GET'?response('<article class="login"><h1>بازیابی رمز عبور</h1><p>در این نسخه مدیر سامانه می‌تواند رمز جدید برای شما تعیین کند. از مدیر دیبامدیا درخواست بازنشانی کنید؛ نیازی به ارسال رمز قبلی نیست.</p><p>ارسال خودکار کد هنوز فعال نیست.</p><a href="/staff/login">بازگشت به ورود</a></article>'):message('روش نامعتبر',405,{Allow:'GET'});}
  if(path==='/staff/project'&&method!=='GET')return message('روش نامعتبر',405,{Allow:'GET'});
  if(recordMatch){const action=recordMatch[2];const expected=action&&(action==='create'||(action.includes('/')&&!action.endsWith('/preview')))?'POST':'GET';if(method!==expected)return message('روش نامعتبر',405,{Allow:expected});}
+ if(businessMatch){const expected=businessMatch[2]?'POST':'GET';if(method!==expected)return message('روش نامعتبر',405,{Allow:expected});}
  if(mediaMatch){const expected=['upload','link','edit'].includes(mediaMatch[1])?'POST':'GET';if(method!==expected)return message('روش نامعتبر',405,{Allow:expected});}
  if(workRoute){
   const expected=path==='/staff/work/create'||detailMatch?.[2]?'POST':'GET';
@@ -147,6 +150,14 @@ export async function staffPreview(request,env){
    return ended?redirect('/staff/login',{'Set-Cookie':ended.setCookie}):message('درخواست نامعتبر',403);
   }
   if(path==='/staff/project')return maySeeProject(user)?response('<p><a href="/staff">بازگشت</a></p>'+await staffProjectView(db,user,100)):message('دسترسی غیرمجاز',403);
+  if(businessMatch){
+   const [,kind,action]=businessMatch;
+   if(!businessAllowed(user,kind))return message('دسترسی غیرمجاز',403);
+   if(!action)return response(await businessView(db,user,kind));
+   let d;try{d=await readForm(request,['csrf',...businessFields[action]],8192);}catch{return message('درخواست نامعتبر',400);}
+   if(!await verifyStaffCsrf(request,d.csrf))return message('درخواست نامعتبر',403);
+   return await businessAction(db,user,kind,action,d)?redirect('/staff/'+kind):message('عملیات انجام نشد؛ اطلاعات، سقف مبلغ یا دسترسی را بررسی کنید.',409);
+  }
   if(mediaMatch){
    const action=mediaMatch[1];
    if(action&&validWorkId(action)){const file=await mediaBinary(db,user,action);return file||message('رسانه یافت نشد',404);}
