@@ -488,3 +488,25 @@ test('RC3.23 normal passwords, owner login, manager recovery and role changes',a
  assert.equal((await worker.fetch(get('/staff/forgot'),env)).status,200);
  }finally{f.sql.close();}
 });
+
+test('RC3.25 record details, editing, revision history and owner/CSRF boundaries',async()=>{
+ const f=fixture();try{
+ const a=await provision(f.db,'content_manager','edit-a'),b=await provision(f.db,'content_manager','edit-b'),v=await provision(f.db,'viewer');
+ const ac=await login(f.env,a),bc=await login(f.env,b),vc=await login(f.env,v);
+ const csrf=async c=>(await (await worker.fetch(get('/staff',c),f.env)).text()).match(/name="csrf" value="([a-f0-9]{64})"/)[1];
+ const base='/staff/records/catalog', token=await csrf(ac);
+ assert.equal((await worker.fetch(post(base+'/create',{csrf:token,title:'Before',description:'Original'},ac),f.env)).status,303);
+ const {id}=f.sql.prepare('SELECT id FROM staging_records').get();
+ const detail=base+'/'+id,form={csrf:token,revision:'1',title:'After <script>',description:'Edited description'};
+ const page=await worker.fetch(get(detail,ac),f.env);assert.equal(page.status,200);assert.match(await page.text(),/تاریخچه تغییرات/);
+ assert.equal((await worker.fetch(get(detail,bc),f.env)).status,404);
+ assert.equal((await worker.fetch(get(detail,vc),f.env)).status,404);
+ assert.equal((await worker.fetch(post(detail+'/edit',{...form,csrf:await csrf(bc)},bc),f.env)).status,409);
+ assert.equal((await worker.fetch(post(detail+'/edit',{...form,csrf:'0'.repeat(64)},ac),f.env)).status,403);
+ const res=await worker.fetch(post(detail+'/edit',form,ac),f.env);assert.equal(res.status,303);assert.equal(res.headers.get('Location'),detail);
+ assert.equal((await worker.fetch(post(detail+'/edit',form,ac),f.env)).status,409);
+ const h=await (await worker.fetch(get(detail,ac),f.env)).text();assert.match(h,/After &lt;script&gt;/);assert.doesNotMatch(h,/<script>/);assert.match(h,/ویرایش شرح و عنوان/);
+ assert.equal(f.sql.prepare('SELECT revision FROM staging_records').get().revision,2);
+ assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM staging_record_events').get().n,2);
+ }finally{f.sql.close();}
+});

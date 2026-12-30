@@ -5,7 +5,7 @@ import {attemptStaffLogin,staffLoginView} from './admin-staff-login.js';
 import {staffIdentity,logoutStaff,verifyStaffCsrf} from './admin-staff-auth.js';
 import {canUseWork,validWorkId,workSummary,listWork,workDetail,assignableOperators,createWork,transitionWork,reassignWork} from './staff-work.js';
 import {workListView,workDetailView} from './staff-work-ui.js';
-import {canReadRecords,recordsLinks,recordsView,createRecord,transitionRecord,recordDashboard} from './staff-records.js';
+import {canReadRecords,recordsLinks,recordsView,createRecord,transitionRecord,editRecord,recordDetailView,recordDashboard} from './staff-records.js';
 import {staffProjectView,maySeeProject} from './staff-project.js';
 
 // No shared administrator views or raw data rows. The only data read for a
@@ -110,13 +110,13 @@ export async function staffPreview(request,env){
   if(entries.includes(canonical)&&(path!==canonical||url.search))return redirect(canonical);
  }
  if(isManagementPath(path))return manageStaging(request,env,{response,message,redirect,readForm,esc});
- const recordMatch=path.match(/^\/staff\/records\/(members|contracts|catalog|content)(?:\/(create|[0-9a-f-]{36}\/state))?$/);
+ const recordMatch=path.match(/^\/staff\/records\/(members|contracts|catalog|content)(?:\/(create|[0-9a-f-]{36}(?:\/(?:state|edit))?))?$/);
  const detailMatch=path.match(/^\/staff\/work\/([0-9a-f-]{36})(?:\/(transition|assign))?$/);
  const workRoute=path==='/staff/work'||path==='/staff/work/create'||(detailMatch&&validWorkId(detailMatch[1]));
  if((!['/staff','/staff/login','/staff/forgot','/staff/logout','/staff/project'].includes(path)&&!workRoute&&!recordMatch)||url.search)return message('صفحه یافت نشد',404);
  if(path==='/staff/forgot'){return method==='GET'?response('<article class="login"><h1>بازیابی رمز عبور</h1><p>در این نسخه مدیر سامانه می‌تواند رمز جدید برای شما تعیین کند. از مدیر دیبامدیا درخواست بازنشانی کنید؛ نیازی به ارسال رمز قبلی نیست.</p><p>ارسال خودکار کد هنوز فعال نیست.</p><a href="/staff/login">بازگشت به ورود</a></article>'):message('روش نامعتبر',405,{Allow:'GET'});}
  if(path==='/staff/project'&&method!=='GET')return message('روش نامعتبر',405,{Allow:'GET'});
- if(recordMatch){const expected=recordMatch[2]?'POST':'GET';if(method!==expected)return message('روش نامعتبر',405,{Allow:expected});}
+ if(recordMatch){const action=recordMatch[2];const expected=action&&(action==='create'||action.includes('/'))?'POST':'GET';if(method!==expected)return message('روش نامعتبر',405,{Allow:expected});}
  if(workRoute){
   const expected=path==='/staff/work/create'||detailMatch?.[2]?'POST':'GET';
   if(method!==expected)return message('روش نامعتبر',405,{Allow:expected});
@@ -148,10 +148,12 @@ export async function staffPreview(request,env){
    const kind=recordMatch[1],action=recordMatch[2];
    if(!canReadRecords(user,kind))return message('دسترسی غیرمجاز',403);
    if(!action)return response(await recordsView(db,user,kind));
-   let data;try{data=await readForm(request,action==='create'?['csrf','title','description']:['csrf','revision','state'],8192);}catch{return message('درخواست نامعتبر',400);}
+   if(!action.includes('/')&&action!=='create'){const detail=await recordDetailView(db,user,kind,action);return detail?response(detail):message('پرونده یافت نشد',404);}
+   const editing=action.endsWith('/edit');
+   let data;try{data=await readForm(request,action==='create'?['csrf','title','description']:editing?['csrf','revision','title','description']:['csrf','revision','state'],8192);}catch{return message('درخواست نامعتبر',400);}
    if(!await verifyStaffCsrf(request,data.csrf))return message('درخواست نامعتبر',403);
-   const ok=action==='create'?await createRecord(db,user,kind,data):await transitionRecord(db,user,kind,action.split('/')[0],data);
-   return ok?redirect('/staff/records/'+kind):message('عملیات انجام نشد',409);
+   const ok=action==='create'?await createRecord(db,user,kind,data):editing?await editRecord(db,user,kind,action.split('/')[0],data):await transitionRecord(db,user,kind,action.split('/')[0],data);
+   return ok?redirect('/staff/records/'+kind+(editing?'/'+action.split('/')[0]:'')):message('عملیات انجام نشد',409);
   }
   if(workRoute){
    if(!canUseWork(user))return message('دسترسی غیرمجاز',403);
