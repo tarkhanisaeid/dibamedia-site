@@ -85,11 +85,11 @@ test('login rejects cross-origin, malformed, duplicate, oversized and query-inje
 test('all five roles receive distinct aggregate-only dashboards and no administrator view',async()=>{
  const f=fixture();try{
  const roles={
-  commercial_manager:['مدیر تجاری','آثار منتشرنشده',['ip_catalog']],
-  commercial_operator:['کارشناس تجاری','تخصیص‌یافته',['inquiries']],
-  content_manager:['مدیر محتوا','رسانه‌های ثبت‌شده',['content','media']],
-  finance_officer:['کارشناس مالی','پرداخت‌های ثبت‌شده',['crm_contract_installments','crm_contract_payments']],
-  viewer:['ناظر','خبرهای منتشرشده',['ip_catalog','site_updates']]
+  commercial_manager:['مدیر تجاری','فرصت‌های تجاری باز',['staging_crm_opportunities','staging_crm_customers','staging_finance_cases','staging_finance_payments']],
+  commercial_operator:['کارشناس تجاری','تخصیص‌یافته',['staging_crm_opportunities']],
+  content_manager:['مدیر محتوا','رسانه‌های ثبت‌شده',['staging_records','staging_media_assets']],
+  finance_officer:['کارشناس مالی','پرداخت‌های ثبت‌شده',['staging_finance_cases','staging_finance_payments']],
+  viewer:['ناظر','خبرهای منتشرشده',['staging_records']]
  };
  for(const [role,[title,label,allowed]] of Object.entries(roles)){
   const a=await provision(f.db,role);
@@ -133,9 +133,9 @@ test('missing rate secret and database errors fail closed without internal data'
  const fail=await worker.fetch(post('/staff/login',{email:a.email,key:a.key}),{...f.env,STAFF_RATE_KEY:''});
  assert.equal(fail.status,503);assert.equal(fail.headers.get('Set-Cookie'),null);
  const cookie=await login(f.env,a);
- f.sql.exec('DROP TABLE crm_contract_payments');
+ f.sql.exec('DROP TABLE staging_finance_payments');
  const r=await worker.fetch(get('/staff',cookie),f.env);
- assert.equal(r.status,503);assert.doesNotMatch(await r.text(),/crm_contract_payments|SQLITE|FINANCE_SECRET/);
+ assert.equal(r.status,503);assert.doesNotMatch(await r.text(),/staging_finance_payments|SQLITE|FINANCE_SECRET/);
  }finally{f.sql.close();}
 });
 test('HTTP handler enforces rate limit and expired sessions cannot open dashboard',async()=>{
@@ -587,5 +587,39 @@ test('RC3.27 CRM and finance: scoped customers, assignment, immutable contract a
  await send('finance','payment',fc,ft,{id:i,paid_date:'2026-12-30',amount:'401',reference:'over'},409);
  assert.match(await page('finance',mc),/RC27_RECEIPT/);
  assert.equal(f.sql.prepare('SELECT SUM(amount) n FROM staging_finance_payments').get().n,200);
+ const report=await page('reports',mc);assert.match(report,/گزارش‌های مدیریتی/);assert.match(report,/RC27_CONTRACT/);
+ assert.doesNotMatch(await page('reports',mc2),/RC27_CONTRACT|RC27_OPP|RC27_CUSTOMER/);
+ const csv=await worker.fetch(get('/staff/reports/finance.csv',fc),f.env);assert.equal(csv.status,200);assert.match(csv.headers.get('Content-Disposition'),/attachment/);assert.match(await csv.text(),/"RC27_CONTRACT","IRT","1000","600","200","800"/);
+ assert.equal((await worker.fetch(get('/staff/reports/crm.csv',fc),f.env)).status,403);
+ assert.doesNotMatch(await (await worker.fetch(get('/staff/reports/finance.csv',fc2),f.env)).text(),/RC27_CONTRACT/);
+ f.sql.prepare("UPDATE staging_crm_opportunities SET title='=2+2',next_date='2020-01-01' WHERE id=?").run(op);
+ const oppCsv=await worker.fetch(get('/staff/reports/crm.csv',oc),f.env);assert.match(await oppCsv.text(),/"'=2\+2"/);
+ assert.match(await page('reports',mc),/=2\+2/);
+ assert.equal((await worker.fetch(get('/staff/reports/finance.csv'),f.env)).status,303);
+ assert.equal((await worker.fetch(post('/staff/reports/finance.csv',{},fc),f.env)).status,405);
+ await send('finance','reassign_finance',mc,mt,{id:c.id,current:fin.id,officer:fin2.id});
+ assert.doesNotMatch(await page('finance',fc),/RC27_CONTRACT/);
+ assert.match(await page('finance',fc2),/RC27_RECEIPT/);
+ await send('finance','reassign_finance',mc,mt,{id:c.id,current:fin.id,officer:fin2.id},409);
+ const details={csrf:mt,revision:'1',party:'QA',number:'QA',start:'',end:'',currency:'IRT',amount:'2000',notes:'',document_url:''};
+ assert.equal((await worker.fetch(post('/staff/records/contracts/'+contract+'/details',details,mc),f.env)).status,409);
+ assert.equal((await worker.fetch(post('/staff/records/contracts/'+contract+'/details',{...details,amount:'1000'},mc),f.env)).status,303);
+
+
+ }finally{f.sql.close();}
+});
+test('RC3.28 normal staff identifiers require explicit isolated pilot flag',async()=>{
+ const f=fixture();try{
+ const base='/staff/manage',key='a'.repeat(64),env={...f.env,STAFF_STAGING_ADMIN_KEY:key};
+ const signed=await worker.fetch(post(base+'/login',{key}),env),cookie=signed.headers.get('Set-Cookie').split(';')[0];
+ const csrf=(await (await worker.fetch(get(base,cookie),env)).text()).match(/name="csrf" value="([^"]+)"/)[1];
+ const d={csrf,email:'pilot-team@example.org',display_name:'Team pilot',role:'viewer',password:'Pilot-password-test-2026!'};
+ assert.equal((await worker.fetch(post(base+'/create-password',d,cookie),env)).status,400);
+ const pilot={...env,STAFF_PILOT_REAL_ACCOUNTS:'1'};
+ assert.equal((await worker.fetch(post(base+'/create-password',d,cookie),pilot)).status,303);
+ assert.match(await (await worker.fetch(get(base,cookie),pilot)).text(),/pilot-team@example.org/);
+ const staff=await login(pilot,{email:d.email,key:d.password});
+ assert.equal((await worker.fetch(get('/staff/reports',staff),pilot)).status,200);
+ assert.equal((await worker.fetch(get('/staff/reports/finance.csv',staff),pilot)).status,403);
  }finally{f.sql.close();}
 });

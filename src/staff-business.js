@@ -14,7 +14,7 @@ export const businessSchema=[
 ];
 const manager=u=>u.role==='commercial_manager', operator=u=>u.role==='commercial_operator', finance=u=>u.role==='finance_officer';
 export const businessAllowed=(u,k)=>k==='crm'?(manager(u)||operator(u)):(k==='finance'&&(manager(u)||finance(u)));
-export const businessFields={customer:['name','contact','notes'],edit_customer:['id','revision','name','contact','notes'],opportunity:['customer','title','stage','amount','currency','next_date','assignee','contract'],edit_opportunity:['id','revision','customer','title','stage','amount','currency','next_date','assignee','contract'],interaction:['id','event_date','note'],handoff:['contract','officer'],installment:['id','label','due_date','amount'],payment:['id','paid_date','amount','reference']};
+export const businessFields={customer:['name','contact','notes'],edit_customer:['id','revision','name','contact','notes'],opportunity:['customer','title','stage','amount','currency','next_date','assignee','contract'],edit_opportunity:['id','revision','customer','title','stage','amount','currency','next_date','assignee','contract'],interaction:['id','event_date','note'],handoff:['contract','officer'],reassign_finance:['id','current','officer'],installment:['id','label','due_date','amount'],payment:['id','paid_date','amount','reference']};
 const live="EXISTS(SELECT 1 FROM admin_staff_sessions s JOIN admin_staff a ON a.id=s.staff_id WHERE s.token_digest=? AND s.staff_id=? AND s.revoked_at IS NULL AND datetime(s.expires_at)>CURRENT_TIMESTAMP AND a.status='active' AND a.role=?)";
 const args=u=>[u.sessionDigest,u.id,u.role];
 const stages=[['new','جدید'],['review','بررسی'],['negotiation','مذاکره'],['proposal','پیشنهاد'],['won','موفق'],['lost','ناموفق']];
@@ -61,6 +61,10 @@ export async function businessAction(db,u,k,a,d){
   const amt="CAST(json_extract(d.payload,'$.amount') AS INTEGER)",cur="json_extract(d.payload,'$.currency')";
   return changed(db,"INSERT OR IGNORE INTO staging_finance_cases(id,contract_id,owner_id,finance_id,title,amount,currency) SELECT ?,r.id,r.owner_id,?,r.title,"+amt+","+cur+" FROM staging_records r JOIN staging_record_details d ON d.record_id=r.id WHERE r.id=? AND r.owner_id=? AND r.kind='contracts' AND r.state IN ('ready','closed') AND "+amt+" BETWEEN 1 AND 999999999999999 AND "+cur+" IN ('IRT','IRR','USD','EUR') AND "+staffRole+" AND "+live,uuid,d.officer,d.contract,u.id,d.officer,'finance_officer',...args(u));
  }
+ if(k==='finance'&&a==='reassign_finance'&&manager(u)){
+  if(!idOK(d.id)||!idOK(d.current)||!idOK(d.officer)||d.current===d.officer)return false;
+  return changed(db,"UPDATE staging_finance_cases SET finance_id=? WHERE id=? AND owner_id=? AND finance_id=? AND "+staffRole+" AND "+live,d.officer,d.id,u.id,d.current,d.officer,'finance_officer',...args(u));
+ }
  if(k==='finance'&&a==='installment'&&finance(u)){
   if(!idOK(d.id)||!valid(d.label,160,1)||!date(d.due_date)||!amount(d.amount))return false;
   return changed(db,"INSERT INTO staging_finance_installments(id,case_id,label,due_date,amount) SELECT ?,c.id,?,?,? FROM staging_finance_cases c WHERE c.id=? AND c.finance_id=? AND COALESCE((SELECT SUM(amount) FROM staging_finance_installments WHERE case_id=c.id),0)+?<=c.amount AND "+live,uuid,d.label.trim(),d.due_date,+d.amount,d.id,u.id,+d.amount,...args(u));
@@ -96,9 +100,10 @@ export async function businessView(db,u,k){
   return out+(opps.length?'':'<p>هنوز فرصتی ثبت یا تخصیص نشده است.</p>');
  }
  out+='<h1>اقساط، وصول و مانده قرارداد</h1><p>دفتر پیگیری آزمایشی؛ ثبت وصول به معنی انتقال پول یا سند رسمی حسابداری نیست. مبالغ واگذاری‌شده از قرارداد آماده دریافت می‌شوند.</p>';
+ let officers=[];
  if(manager(u)){
   const contracts=await list(db,"SELECT r.id,r.title FROM staging_records r JOIN staging_record_details d ON d.record_id=r.id WHERE r.owner_id=? AND r.kind='contracts' AND r.state IN ('ready','closed') AND NOT EXISTS(SELECT 1 FROM staging_finance_cases c WHERE c.contract_id=r.id) AND "+live+' LIMIT 100',u.id,...args(u));
-  const officers=await list(db,"SELECT id,display_name FROM admin_staff WHERE status='active' AND role='finance_officer' AND "+live+' LIMIT 100',...args(u));
+  officers=await list(db,"SELECT id,display_name FROM admin_staff WHERE status='active' AND role='finance_officer' AND "+live+' LIMIT 100',...args(u));
   if(contracts.length&&officers.length)out+='<article><h2>ارجاع قرارداد به مسئول مالی</h2>'+form(u,k,'handoff',select('contract','قرارداد',contracts.map(c=>[c.id,c.title]))+select('officer','مسئول مالی',officers.map(c=>[c.id,c.display_name])),'ارجاع قرارداد')+'</article>';
  }
  const cases=await list(db,'SELECT * FROM staging_finance_cases WHERE '+(manager(u)?'owner_id':'finance_id')+'=? AND '+live+' LIMIT 100',u.id,...args(u));
@@ -109,6 +114,7 @@ export async function businessView(db,u,k){
   const items=allItems.filter(i=>i.case_id===c.id);
   const planned=items.reduce((n,i)=>n+i.amount,0),paid=items.reduce((n,i)=>n+i.paid,0),today=new Date().toISOString().slice(0,10),overdue=items.filter(i=>i.due_date<today).reduce((n,i)=>n+i.amount-i.paid,0);
   out+='<article><h2>'+esc(c.title)+'</h2><p>مبلغ قرارداد: '+money(c.amount,c.currency)+' · برنامه اقساط: '+money(planned,c.currency)+' · وصول: '+money(paid,c.currency)+' · مانده: '+money(c.amount-paid,c.currency)+' · معوق: '+money(overdue,c.currency)+'</p>';
+  if(manager(u)&&officers.length)out+=form(u,k,'reassign_finance',hidden('id',c.id)+hidden('current',c.finance_id)+select('officer','تغییر مسئول مالی',officers.map(x=>[x.id,x.display_name]),c.finance_id),'تخصیص مجدد');
   for(const i of items){
    out+='<h3>'+esc(i.label)+'</h3><p>سررسید '+esc(i.due_date)+' · مبلغ '+money(i.amount,c.currency)+' · باقی‌مانده '+money(i.amount-i.paid,c.currency)+'</p>';
    const payments=allPayments.filter(p=>p.installment_id===i.id);

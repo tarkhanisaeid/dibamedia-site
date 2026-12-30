@@ -31,8 +31,10 @@ async function owned(db,u,k,id){
 async function write(db,u,k,id,rev,payload){
  const event=crypto.randomUUID();
  const marker='EXISTS (SELECT 1 FROM staging_record_events WHERE id=? AND record_id=?)';
+ const financeGuard=k==='contracts'?" AND NOT EXISTS(SELECT 1 FROM staging_finance_cases f WHERE f.contract_id=staging_records.id AND (f.amount<>? OR f.currency<>?))":'';
+ const financeArgs=k==='contracts'?[Number(payload.amount||0),payload.currency||'']:[];
  const result=await db.batch([
-  db.prepare("INSERT INTO staging_record_events(id,record_id,actor_id,from_state,to_state,revision) SELECT ?,id,?,state,state,revision+1 FROM staging_records WHERE id=? AND kind=? AND owner_id=? AND revision=? AND "+live).bind(event,u.id,id,k,u.id,rev,...args(u)),
+  db.prepare("INSERT INTO staging_record_events(id,record_id,actor_id,from_state,to_state,revision) SELECT ?,id,?,state,state,revision+1 FROM staging_records WHERE id=? AND kind=? AND owner_id=? AND revision=? AND "+live+financeGuard).bind(event,u.id,id,k,u.id,rev,...args(u),...financeArgs),
   db.prepare("INSERT INTO staging_record_details(record_id,payload) SELECT ?,? WHERE "+marker+" ON CONFLICT(record_id) DO UPDATE SET payload=excluded.payload").bind(id,JSON.stringify(payload),event,id),
   db.prepare("UPDATE staging_records SET revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=? AND "+marker).bind(id,rev,event,id)
  ]);

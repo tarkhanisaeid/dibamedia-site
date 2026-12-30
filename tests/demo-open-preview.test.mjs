@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import worker from '../demo/rc324-open-preview.mjs';
 const origin='https://demo.example';
 test('RC3.24 all direct showcase routes are public GET and HEAD only',async()=>{
- const paths=['/','/demo','/users','/users/','/tasks','/catalog','/news','/finance','/members','/contracts','/media','/strategy','/opportunities','/documents/','/progress/'];
+ const paths=['/','/demo','/users','/users/','/tasks','/catalog','/news','/finance','/members','/contracts','/media','/strategy','/opportunities','/reports','/documents/','/progress/'];
  for(const path of paths){
   const r=await worker.fetch(new Request(origin+path+'?utm_source=chatgpt.com'));
   assert.equal(r.status,200,path);

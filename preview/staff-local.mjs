@@ -1,3 +1,5 @@
+import {businessSchema} from '../src/staff-business.js';
+import {extensionSchema} from '../src/staff-extensions.js';
 // Loopback-only synthetic environment. Never accepts a production DB binding.
 // Generates all account keys and a TLS certificate in memory / a temp directory.
 import {DatabaseSync} from 'node:sqlite';
@@ -37,7 +39,7 @@ const actor={email:'dibamedia-admin',role:'admin'};
 export function createLocalDatabase(){
  const sqlite=new DatabaseSync(':memory:');
  sqlite.exec('PRAGMA foreign_keys=ON');
- for(const ddl of [...staffSchema,...staffWorkSchema,...recordsSchema,...projectSchema])sqlite.exec(ddl);
+ for(const ddl of [...staffSchema,...staffWorkSchema,...recordsSchema,...projectSchema,...extensionSchema,...businessSchema])sqlite.exec(ddl);
  // Intentionally minimal, synthetic dashboard tables; never copies production.
  sqlite.exec(syntheticDashboardSql);
  const execute=Symbol('executeLocalD1');

@@ -1,3 +1,4 @@
+import {operationalCards,reportAllowed,reportView,reportCsv} from './staff-reporting.js';
 import {businessAllowed,businessFields,businessLinks,businessView,businessAction} from './staff-business.js';
 // Standalone preview entry point; the production Worker (index.js) does not
 // import this file. Never bind this preview to the production CMS database.
@@ -13,27 +14,11 @@ import {staffProjectView,maySeeProject} from './staff-project.js';
 // No shared administrator views or raw data rows. The only data read for a
 // dashboard are role-specific, explicitly projected, read-only aggregates.
 const dashboards=Object.freeze({
- commercial_manager:{title:'مدیر تجاری',description:'نمای کلی کاتالوگ و آمادگی عرضه',cards:[
-  ['آثار منتشرشده',"SELECT COUNT(*) n FROM ip_catalog WHERE status='published'"],
-  ['آثار منتشرنشده',"SELECT COUNT(*) n FROM ip_catalog WHERE status<>'published'"]
- ]},
- commercial_operator:{title:'کارشناس تجاری',description:'کارتابل شخصی و آمار تجمیعی درخواست‌های آزمایشی',cards:[
-  ['درخواست‌های جدید',"SELECT COUNT(*) n FROM inquiries WHERE status='new'"],
-  ['درخواست‌های باز',"SELECT COUNT(*) n FROM inquiries WHERE status NOT IN ('closed','declined')"]
- ]},
- content_manager:{title:'مدیر محتوا',description:'خلاصه محتوای سایت و کتابخانه رسانه',cards:[
-  ['بخش‌های دارای پیش‌نویس',"SELECT COUNT(*) n FROM content WHERE draft IS NOT NULL"],
-  ['بخش‌های منتشرشده',"SELECT COUNT(*) n FROM content WHERE published IS NOT NULL"],
-  ['رسانه‌های ثبت‌شده',"SELECT COUNT(*) n FROM media"]
- ]},
- finance_officer:{title:'کارشناس مالی',description:'شمارش ثبت‌های مالی؛ بدون نمایش مبلغ، قرارداد یا مشخصات اشخاص',cards:[
-  ['اقساط ثبت‌شده',"SELECT COUNT(*) n FROM crm_contract_installments"],
-  ['پرداخت‌های ثبت‌شده',"SELECT COUNT(*) n FROM crm_contract_payments"]
- ]},
- viewer:{title:'ناظر',description:'فقط خلاصه اطلاعات منتشرشده',cards:[
-  ['آثار منتشرشده',"SELECT COUNT(*) n FROM ip_catalog WHERE status='published'"],
-  ['خبرهای منتشرشده',"SELECT COUNT(*) n FROM site_updates WHERE published IS NOT NULL"]
- ]}
+ commercial_manager:{title:'مدیر تجاری',description:'مشتریان، فرصت‌های تجاری، قراردادها و کارتابل'},
+ commercial_operator:{title:'کارشناس تجاری',description:'کارتابل و فرصت‌های تخصیص‌یافته'},
+ content_manager:{title:'مدیر محتوا',description:'مدیریت آثار، اخبار و کتابخانه رسانه'},
+ finance_officer:{title:'کارشناس مالی',description:'پرونده‌های مالی تخصیص‌یافته و وصول مطالبات'},
+ viewer:{title:'ناظر',description:'فقط اطلاعات منتشرشده در محیط مستقل'}
 });
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const headers={
@@ -46,7 +31,7 @@ const headers={
  'X-Robots-Tag':'noindex, nofollow, noarchive',
  'Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 };
-const css='*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#172b36;font-family:Tahoma,Arial,sans-serif;line-height:1.8}main{max-width:1000px;margin:auto;padding:28px 20px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid #d7dfe2;padding:12px 0}h1{font-size:1.65rem;margin:12px 0 4px}p{margin:8px 0}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin:24px 0}.card,article{background:white;border:1px solid #d7dfe2;border-radius:12px;padding:20px}.value{font-size:2.2rem;font-weight:bold;color:#146e6c;display:block}.login{max-width:460px;margin:40px auto}label{display:block;margin:14px 0}input{display:block;width:100%;padding:10px;border:1px solid #95a4ad;border-radius:6px;font:inherit}button{background:#146e6c;color:white;padding:10px 16px;border:0;border-radius:6px;font:inherit;cursor:pointer}a{color:#146e6c}textarea,select{display:block;width:100%;padding:10px;font:inherit}article+article{margin-top:12px}.work-summary{white-space:pre-wrap}article form{margin:12px 0}small{color:#52636b}';
+const css='.table-wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;margin:12px 0}th,td{text-align:right;padding:10px;border-bottom:1px solid #d7dfe2;white-space:normal}th{background:#eef4f5}nav.quick{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}nav.quick a{display:inline-block;border:1px solid #b6d4d3;padding:8px 12px;border-radius:8px;text-decoration:none;background:white}article{overflow-wrap:anywhere}*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#172b36;font-family:Tahoma,Arial,sans-serif;line-height:1.8}main{max-width:1000px;margin:auto;padding:28px 20px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid #d7dfe2;padding:12px 0}h1{font-size:1.65rem;margin:12px 0 4px}p{margin:8px 0}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin:24px 0}.card,article{background:white;border:1px solid #d7dfe2;border-radius:12px;padding:20px}.value{font-size:2.2rem;font-weight:bold;color:#146e6c;display:block}.login{max-width:460px;margin:40px auto}label{display:block;margin:14px 0}input{display:block;width:100%;padding:10px;border:1px solid #95a4ad;border-radius:6px;font:inherit}button{background:#146e6c;color:white;padding:10px 16px;border:0;border-radius:6px;font:inherit;cursor:pointer}a{color:#146e6c}textarea,select{display:block;width:100%;padding:10px;font:inherit}article+article{margin-top:12px}.work-summary{white-space:pre-wrap}article form{margin:12px 0}small{color:#52636b}';
 function response(content,status=200,extra={}){
  return new Response('<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>محیط آزمایشی کارکنان دیبامدیا</title><style>'+css+'</style><main>'+content+'</main></html>',{status,headers:{...headers,...extra}});
 }
@@ -80,19 +65,14 @@ async function readForm(request,keys,limit=2048){
 async function dashboard(db,user){
  const spec=Object.hasOwn(dashboards,user.role)?dashboards[user.role]:null;
  if(!spec)return message('دسترسی غیرمجاز',403);
- const cards=[];
- for(const [label,sql] of spec.cards){
-  const row=await db.prepare(sql).first();
-  if(!Number.isSafeInteger(row?.n)||row.n<0)throw new Error('Invalid aggregate');
-  cards.push('<section class="card"><span>'+esc(label)+'</span><strong class="value">'+esc(row.n.toLocaleString('fa-IR'))+'</strong></section>');
- }
+ const cards=[await operationalCards(db,user)];
  if(canUseWork(user)){
   const counts=await workSummary(db,user);
   if(!counts)throw new Error('Work summary unavailable');
   const labels={assigned:'تخصیص‌یافته',in_progress:'در حال انجام',submitted:'ارسال‌شده برای بررسی',approved:'تأییدشده'};
   cards.push(...Object.entries(counts).map(([stage,n])=>'<section class="card" data-work-stage="'+stage+'"><span>'+labels[stage]+'</span><strong class="value">'+esc(n.toLocaleString('fa-IR'))+'</strong></section>'));
  }
- const scoped=await recordDashboard(db,user)+businessLinks(user)+(mediaAllowed(user)?'<p><a href="/staff/media">کتابخانه و بارگذاری رسانه</a></p>':'');
+ const scoped='<nav class="quick"><a href="/staff/reports">گزارش‌ها و سررسیدها</a></nav>'+await recordDashboard(db,user)+businessLinks(user)+(mediaAllowed(user)?'<p><a href="/staff/media">کتابخانه و بارگذاری رسانه</a></p>':'');
  const project=await staffProjectView(db,user);
  const publicDocs='<p><a href="https://dibamedia-site.tarkhani-saeid.workers.dev/documents/" rel="noreferrer">اسناد عمومی، راهبرد و شرایط عضویت</a></p>';
  return response('<header><div><strong>دیبامدیا | محیط کار</strong><br><small>'+esc(user.email)+'</small></div><form method="post" action="/staff/logout"><input type="hidden" name="csrf" value="'+esc(user.csrf)+'"><button>خروج</button></form></header><h1>'+esc(spec.title)+'</h1><p>'+esc(spec.description)+'</p><small>شمارش داده‌های آزمایشی؛ نه آمار سایت اصلی</small><div class="cards">'+cards.join('')+'</div>'+scoped+(canUseWork(user)?'<p><a href="/staff/work">ورود به کارتابل شخصی</a></p>':'') +'<p>'+recordsLinks(user)+'</p>' +publicDocs+project+(maySeeProject(user)?'<p><a href="/staff/project">همه گزارش‌های پروژه</a></p>':'')+'<small>آمار و پرونده‌های مجاز؛ داده‌ها فقط در staging ثبت می‌شوند.</small>');
@@ -108,17 +88,19 @@ export async function staffPreview(request,env){
  // required on the destination; never normalize POSTs or arbitrary queries.
  if(method==='GET'&&(!url.search||url.search==='?utm_source=chatgpt.com')){
   const canonical=path==='/'?'/staff/login':path.replace(/\/$/,'');
-  const entries=['/staff/login','/staff/forgot','/staff/media','/staff/crm','/staff/finance','/staff','/staff/work','/staff/project','/staff/manage','/staff/manage/project','/staff/manage/claim',...['members','contracts','catalog','content'].map(k=>'/staff/records/'+k)];
+  const entries=['/staff/login','/staff/forgot','/staff/media','/staff/crm','/staff/finance','/staff/reports','/staff','/staff/work','/staff/project','/staff/manage','/staff/manage/project','/staff/manage/claim',...['members','contracts','catalog','content'].map(k=>'/staff/records/'+k)];
   if(entries.includes(canonical)&&(path!==canonical||url.search))return redirect(canonical);
  }
  if(isManagementPath(path))return manageStaging(request,env,{response,message,redirect,readForm,esc});
  const recordMatch=path.match(/^\/staff\/records\/(members|contracts|catalog|content)(?:\/(create|[0-9a-f-]{36}(?:\/(?:state|edit|details|obligation|preview))?))?$/);
- const businessMatch=path.match(/^\/staff\/(crm|finance)(?:\/(customer|edit_customer|opportunity|edit_opportunity|interaction|handoff|installment|payment))?$/);
+ const businessMatch=path.match(/^\/staff\/(crm|finance)(?:\/(customer|edit_customer|opportunity|edit_opportunity|interaction|handoff|reassign_finance|installment|payment))?$/);
+ const reportRoute=path==='/staff/reports'||/^\/staff\/reports\/(crm|finance|records)\.csv$/.test(path);
  const mediaMatch=path.match(/^\/staff\/media(?:\/(upload|link|edit|[a-f0-9-]{36}))?$/);
  const detailMatch=path.match(/^\/staff\/work\/([0-9a-f-]{36})(?:\/(transition|assign))?$/);
  const workRoute=path==='/staff/work'||path==='/staff/work/create'||(detailMatch&&validWorkId(detailMatch[1]));
- if((!['/staff','/staff/login','/staff/forgot','/staff/logout','/staff/project'].includes(path)&&!workRoute&&!recordMatch&&!mediaMatch&&!businessMatch)||url.search)return message('صفحه یافت نشد',404);
+ if((!['/staff','/staff/login','/staff/forgot','/staff/logout','/staff/project'].includes(path)&&!workRoute&&!recordMatch&&!mediaMatch&&!businessMatch&&!reportRoute)||url.search)return message('صفحه یافت نشد',404);
  if(path==='/staff/forgot'){return method==='GET'?response('<article class="login"><h1>بازیابی رمز عبور</h1><p>در این نسخه مدیر سامانه می‌تواند رمز جدید برای شما تعیین کند. از مدیر دیبامدیا درخواست بازنشانی کنید؛ نیازی به ارسال رمز قبلی نیست.</p><p>ارسال خودکار کد هنوز فعال نیست.</p><a href="/staff/login">بازگشت به ورود</a></article>'):message('روش نامعتبر',405,{Allow:'GET'});}
+ if(reportRoute&&method!=='GET')return message('روش نامعتبر',405,{Allow:'GET'});
  if(path==='/staff/project'&&method!=='GET')return message('روش نامعتبر',405,{Allow:'GET'});
  if(recordMatch){const action=recordMatch[2];const expected=action&&(action==='create'||(action.includes('/')&&!action.endsWith('/preview')))?'POST':'GET';if(method!==expected)return message('روش نامعتبر',405,{Allow:expected});}
  if(businessMatch){const expected=businessMatch[2]?'POST':'GET';if(method!==expected)return message('روش نامعتبر',405,{Allow:expected});}
@@ -149,6 +131,7 @@ export async function staffPreview(request,env){
    const ended=await logoutStaff(db,request,data.csrf);
    return ended?redirect('/staff/login',{'Set-Cookie':ended.setCookie}):message('درخواست نامعتبر',403);
   }
+  if(reportRoute){if(!reportAllowed(user))return message('دسترسی غیرمجاز',403);if(path==='/staff/reports')return response(await reportView(db,user));return await reportCsv(db,user,path.split('/').pop().replace('.csv',''))||message('دسترسی غیرمجاز',403);}
   if(path==='/staff/project')return maySeeProject(user)?response('<p><a href="/staff">بازگشت</a></p>'+await staffProjectView(db,user,100)):message('دسترسی غیرمجاز',403);
   if(businessMatch){
    const [,kind,action]=businessMatch;
