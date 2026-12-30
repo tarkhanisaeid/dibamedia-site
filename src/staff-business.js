@@ -99,7 +99,7 @@ export async function businessView(db,u,k){
   }
   return out+(opps.length?'':'<p>هنوز فرصتی ثبت یا تخصیص نشده است.</p>');
  }
- out+='<h1>اقساط، وصول و مانده قرارداد</h1><p>دفتر پیگیری آزمایشی؛ ثبت وصول به معنی انتقال پول یا سند رسمی حسابداری نیست. مبالغ واگذاری‌شده از قرارداد آماده دریافت می‌شوند.</p>';
+ out+='<h1>اقساط، وصول و مانده قرارداد</h1><p>دفتر پیگیری مطالبات؛ ثبت وصول به معنی انتقال پول یا سند رسمی حسابداری نیست. مبالغ واگذاری‌شده از قرارداد آماده دریافت می‌شوند.</p>';
  let officers=[];
  if(manager(u)){
   const contracts=await list(db,"SELECT r.id,r.title FROM staging_records r JOIN staging_record_details d ON d.record_id=r.id WHERE r.owner_id=? AND r.kind='contracts' AND r.state IN ('ready','closed') AND NOT EXISTS(SELECT 1 FROM staging_finance_cases c WHERE c.contract_id=r.id) AND "+live+' LIMIT 100',u.id,...args(u));

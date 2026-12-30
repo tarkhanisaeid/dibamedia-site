@@ -1,3 +1,4 @@
+import {notArchived} from './staff-operational.js';
 // RC3.28: reports from the same isolated records used by the operational forms.
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const live="EXISTS (SELECT 1 FROM admin_staff_sessions s JOIN admin_staff a ON a.id=s.staff_id WHERE s.token_digest=? AND s.staff_id=? AND s.revoked_at IS NULL AND datetime(s.expires_at)>CURRENT_TIMESTAMP AND a.status='active' AND a.role=?)";
@@ -7,7 +8,7 @@ const crm=u=>manager(u)||u.role==='commercial_operator';
 const fin=u=>manager(u)||u.role==='finance_officer';
 const content=u=>u.role==='content_manager';
 const rows=async(db,q,...p)=>(await db.prepare(q).bind(...p).all()).results;
-const stageNames={new:'جدید',review:'بررسی',negotiation:'مذاکره',proposal:'پیشنهاد',won:'موفق',lost:'ناموفق',draft:'پیش‌نویس',ready:'آماده توافق',closed:'بسته‌شده',published:'منتشرشده در محیط آزمایشی',withdrawn:'لغو انتشار',accepted:'پذیرفته‌شده',declined:'رد شده',assigned:'تخصیص‌یافته',in_progress:'در حال انجام',submitted:'ارسال‌شده',approved:'تأییدشده'};
+const stageNames={new:'جدید',review:'بررسی',negotiation:'مذاکره',proposal:'پیشنهاد',won:'موفق',lost:'ناموفق',draft:'پیش‌نویس',ready:'آماده توافق',closed:'بسته‌شده',published:'منتشرشده در سامانه داخلی',withdrawn:'لغو انتشار',accepted:'پذیرفته‌شده',declined:'رد شده',assigned:'تخصیص‌یافته',in_progress:'در حال انجام',submitted:'ارسال‌شده',approved:'تأییدشده'};
 const currency={IRT:'تومان',IRR:'ریال',USD:'دلار',EUR:'یورو'};
 const n=x=>{try{return BigInt(x??0).toLocaleString('fa-IR')}catch{return '—'}};
 const card=(title,value)=>'<section class="card"><span>'+esc(title)+'</span><strong class="value">'+esc(n(value))+'</strong></section>';
@@ -22,7 +23,7 @@ const financeQuery=caseTotals+"SELECT c.title,c.currency,CAST(c.amount AS TEXT) 
 const crmQuery="SELECT o.title,c.name customer,o.stage,o.currency,CAST(o.amount AS TEXT) amount,o.next_date,COALESCE(a.display_name,'') assignee FROM staging_crm_opportunities o JOIN staging_crm_customers c ON c.id=o.customer_id LEFT JOIN admin_staff a ON a.id=o.assigned_to WHERE o.";
 const financeRows=(db,u,limit)=>rows(db,financeQuery+fscope(u)+'=? AND '+live+' ORDER BY c.title,c.id LIMIT ?',u.id,...args(u),limit);
 const crmRows=(db,u,limit)=>rows(db,crmQuery+cscope(u)+'=? AND '+live+' ORDER BY o.next_date,o.id LIMIT ?',u.id,...args(u),limit);
-const recordRows=(db,u,limit)=>rows(db,"SELECT title,kind,state,updated_at FROM staging_records WHERE "+(manager(u)?"owner_id=? AND kind IN ('members','contracts')":content(u)?"owner_id=? AND kind IN ('content','catalog')":"state='published' AND kind IN ('catalog','content')")+" AND "+live+" ORDER BY updated_at DESC,id LIMIT ?",...(manager(u)||content(u)?[u.id]:[]),...args(u),limit);
+const recordRows=(db,u,limit)=>rows(db,"SELECT title,kind,state,updated_at FROM staging_records WHERE "+(manager(u)?"owner_id=? AND kind IN ('members','contracts')":content(u)?"owner_id=? AND kind IN ('content','catalog')":"state='published' AND kind IN ('catalog','content') AND "+notArchived('staging_records.owner_id'))+" AND "+live+" ORDER BY updated_at DESC,id LIMIT ?",...(manager(u)||content(u)?[u.id]:[]),...args(u),limit);
 export async function operationalCards(db,u){
  const a=args(u),out=[];
  if(crm(u)){
@@ -39,7 +40,7 @@ export async function operationalCards(db,u){
   out.push(card('پیش‌نویس‌های محتوا و آثار',await selectCount(db,"SELECT COUNT(*) n FROM staging_records WHERE owner_id=? AND kind IN ('content','catalog') AND state='draft' AND "+live,[u.id,...a])),card('رسانه‌های ثبت‌شده',await selectCount(db,'SELECT COUNT(*) n FROM staging_media_assets WHERE owner_id=? AND archived=0 AND '+live,[u.id,...a])));
  }
  if(u.role==='viewer'){
-  for(const [k,l] of [['catalog','آثار منتشرشده'],['content','خبرهای منتشرشده']])out.push(card(l,await selectCount(db,"SELECT COUNT(*) n FROM staging_records WHERE kind=? AND state='published' AND "+live,[k,...a])));
+  for(const [k,l] of [['catalog','آثار منتشرشده'],['content','خبرهای منتشرشده']])out.push(card(l,await selectCount(db,"SELECT COUNT(*) n FROM staging_records WHERE kind=? AND state='published' AND "+notArchived('staging_records.owner_id')+" AND "+live,[k,...a])));
  }
  return out.join('');
 }

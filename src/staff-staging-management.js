@@ -1,3 +1,4 @@
+import {archivedStaff} from './staff-operational.js';
 // RC3.16: independent staging account management. Never imported by production.
 // Reuse the existing administrator authentication and audited lifecycle functions.
 import {configured,identity,startSession,validCsrf,clearSession} from './auth.js';
@@ -35,8 +36,8 @@ export async function manageStaging(request,env,ui){
  const db=env.STAFF_PREVIEW_DB;
  const realAccounts=env.STAFF_PILOT_REAL_ACCOUNTS==='1';
  const accountEmail=email=>synthetic(email)||(realAccounts&&typeof email==='string'&&email.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email));
- const login=(error='',status=200)=>response('<article class="login"><h1>مدیریت حساب‌های آزمایشی</h1>'+ (error?'<p role="alert">'+esc(error)+'</p>':'')+'<form method="post" action="'+base+'/login"><label>رمز عبور مدیر<input type="password" name="key" required minlength="12" maxlength="128" autocomplete="current-password" dir="ltr"></label><button>ورود مدیر آزمایشی</button></form><p><a href="/staff/manage/claim">دریافت یک‌بارمصرف کلید مدیر</a></p><p><a href="/staff/login">ورود کارکنان</a></p></article>',status);
- const keyView=key=>response('<h1>کلید حساب آزمایشی</h1><p>کلید فقط همین بار نمایش داده می‌شود. آن را در محل امن نگهداری کنید.</p><article><code dir="ltr">'+esc(key)+'</code></article><a href="'+base+'">بازگشت به مدیریت</a>',200,{'Referrer-Policy':'no-referrer'});
+ const login=(error='',status=200)=>response('<article class="login"><h1>مدیریت کاربران دیبامدیا</h1>'+ (error?'<p role="alert">'+esc(error)+'</p>':'')+'<form method="post" action="'+base+'/login"><label>رمز عبور مدیر<input type="password" name="key" required minlength="12" maxlength="128" autocomplete="current-password" dir="ltr"></label><button>ورود مدیر سامانه</button></form><p><a href="/staff/manage/claim">دریافت یک‌بارمصرف کلید مدیر</a></p><p><a href="/staff/login">ورود کارکنان</a></p></article>',status);
+ const keyView=key=>response('<h1>کلید حساب</h1><p>کلید فقط همین بار نمایش داده می‌شود. آن را در محل امن نگهداری کنید.</p><article><code dir="ltr">'+esc(key)+'</code></article><a href="'+base+'">بازگشت به مدیریت</a>',200,{'Referrer-Policy':'no-referrer'});
  try{
   if(path===base+'/login'){
    const data=await readForm(request,['key']);
@@ -68,7 +69,7 @@ export async function manageStaging(request,env,ui){
     return keyView(created.key);
    }
    const row=(await listStaff(db,admin)).find(x=>x.id===data.id&&accountEmail(x.email));
-   if(!row)return message('حساب آزمایشی یافت نشد',404);
+   if(!row||await archivedStaff(db,row.id))return message('حساب یافت نشد یا در بایگانی آزمون است',404);
    if(!/^[1-9]\d*$/.test(data.revision)||!Number.isSafeInteger(Number(data.revision))||(action==='rotate'&&data.confirm_rotate!=='yes'))return message('درخواست نامعتبر',400);
    const revision=Number(data.revision);
    const operation={activate:activateStaff,disable:disableStaff,rotate:rotateStaffKey}[action];
@@ -77,11 +78,14 @@ export async function manageStaging(request,env,ui){
    return result.key?keyView(result.key):redirect(base);
   }
   const hidden='<input type="hidden" name="csrf" value="'+esc(admin.csrf)+'">';
-  const rows=(await listStaff(db,admin)).filter(x=>accountEmail(x.email));
+  const all=(await listStaff(db,admin)).filter(x=>accountEmail(x.email));
+  const archive=new Set((await db.prepare('SELECT staff_id FROM staging_archived_staff').all()).results.map(x=>x.staff_id));
+  const rows=all.filter(x=>!archive.has(x.id));
+  const archiveCount=all.length-rows.length;
   const options=(selected='')=>Object.entries(labels).map(([k,v])=>'<option value="'+k+'"'+(selected===k?' selected':'')+'>'+v+'</option>').join('');
   const passwordInput='<label>رمز عبور (حداقل ۱۲ نویسه)<input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="128" required dir="ltr"></label>';
   const control=(x,action,label,extra='')=>'<form method="post" action="'+base+'/'+action+'">'+hidden+'<input type="hidden" name="id" value="'+esc(x.id)+'"><input type="hidden" name="revision" value="'+esc(x.revision)+'">'+extra+'<button>'+label+'</button></form>';
-  return response('<p><a href="/staff/manage/project">داشبورد راهبری و گزارش عملکرد پروژه</a></p><header><h1>مدیریت کاربران</h1><form method="post" action="'+base+'/logout">'+hidden+'<button>خروج مدیر</button></form></header><p>'+ (realAccounts?'محیط مستقل بهره‌برداری محدود؛ شناسه ایمیل توسط مدیر ثبت می‌شود و پیام یا کد تأیید ارسال نمی‌شود. حساب‌های آزمون را با example.invalid بسازید.':'محیط آزمایشی: از شناسه‌های example.invalid استفاده کنید.') +'</p><article><h2>افزودن کاربر</h2><form method="post" action="'+base+'/create-password">'+hidden+'<label>نام<input name="display_name" maxlength="120" required></label><label>ایمیل / شناسه ورود<input type="email" name="email" placeholder="name@example.com" maxlength="254" required></label><label>سطح دسترسی<select name="role">'+options()+'</select></label>'+passwordInput+'<button>ایجاد و فعال‌سازی کاربر</button></form></article>'+rows.map(x=>'<article><h2>'+esc(x.display_name)+'</h2><p>'+esc(x.email)+' · '+esc(labels[x.role]||x.role)+' · '+(x.status==='active'?'فعال':'غیرفعال')+'</p>'+control(x,x.status==='active'?'disable':'activate',x.status==='active'?'غیرفعال‌سازی':'فعال‌سازی')+control(x,'reset-password','بازنشانی رمز',passwordInput)+control(x,'role','تغییر سطح دسترسی','<label>نقش<select name="role">'+options(x.role)+'</select></label>')+'</article>').join(''));
+  return response('<p><a href="/staff/manage/project">داشبورد راهبری و گزارش عملکرد پروژه</a></p><header><h1>مدیریت کاربران</h1><form method="post" action="'+base+'/logout">'+hidden+'<button>خروج مدیر</button></form></header><p>'+ (realAccounts?'سامانه داخلی دیبامدیا؛ شناسه ورود توسط مدیر ثبت می‌شود و پیام یا کد تأیید ارسال نمی‌شود.':'محیط آزمایشی: از شناسه‌های example.invalid استفاده کنید.') +'</p><p>حساب‌های بایگانی‌شده آزمون: '+archiveCount+' (از عملیات جدا شده‌اند)</p><article><h2>افزودن کاربر</h2><form method="post" action="'+base+'/create-password">'+hidden+'<label>نام<input name="display_name" maxlength="120" required></label><label>ایمیل / شناسه ورود<input type="email" name="email" placeholder="name@example.com" maxlength="254" required></label><label>سطح دسترسی<select name="role">'+options()+'</select></label>'+passwordInput+'<button>ایجاد و فعال‌سازی کاربر</button></form></article>'+rows.map(x=>'<article><h2>'+esc(x.display_name)+'</h2><p>'+esc(x.email)+' · '+esc(labels[x.role]||x.role)+' · '+(x.status==='active'?'فعال':'غیرفعال')+'</p>'+control(x,x.status==='active'?'disable':'activate',x.status==='active'?'غیرفعال‌سازی':'فعال‌سازی')+control(x,'reset-password','بازنشانی رمز',passwordInput)+control(x,'role','تغییر سطح دسترسی','<label>نقش<select name="role">'+options(x.role)+'</select></label>')+'</article>').join(''));
 
  }catch(e){return e instanceof TypeError?message('درخواست نامعتبر',400):message('عملیات انجام نشد',409);}
 }

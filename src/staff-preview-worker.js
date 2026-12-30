@@ -1,3 +1,4 @@
+import {archivedStaff} from './staff-operational.js';
 import {operationalCards,reportAllowed,reportView,reportCsv} from './staff-reporting.js';
 import {businessAllowed,businessFields,businessLinks,businessView,businessAction} from './staff-business.js';
 // Standalone preview entry point; the production Worker (index.js) does not
@@ -33,11 +34,11 @@ const headers={
 };
 const css='.table-wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;margin:12px 0}th,td{text-align:right;padding:10px;border-bottom:1px solid #d7dfe2;white-space:normal}th{background:#eef4f5}nav.quick{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}nav.quick a{display:inline-block;border:1px solid #b6d4d3;padding:8px 12px;border-radius:8px;text-decoration:none;background:white}article{overflow-wrap:anywhere}*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#172b36;font-family:Tahoma,Arial,sans-serif;line-height:1.8}main{max-width:1000px;margin:auto;padding:28px 20px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid #d7dfe2;padding:12px 0}h1{font-size:1.65rem;margin:12px 0 4px}p{margin:8px 0}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin:24px 0}.card,article{background:white;border:1px solid #d7dfe2;border-radius:12px;padding:20px}.value{font-size:2.2rem;font-weight:bold;color:#146e6c;display:block}.login{max-width:460px;margin:40px auto}label{display:block;margin:14px 0}input{display:block;width:100%;padding:10px;border:1px solid #95a4ad;border-radius:6px;font:inherit}button{background:#146e6c;color:white;padding:10px 16px;border:0;border-radius:6px;font:inherit;cursor:pointer}a{color:#146e6c}textarea,select{display:block;width:100%;padding:10px;font:inherit}article+article{margin-top:12px}.work-summary{white-space:pre-wrap}article form{margin:12px 0}small{color:#52636b}';
 function response(content,status=200,extra={}){
- return new Response('<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>محیط آزمایشی کارکنان دیبامدیا</title><style>'+css+'</style><main>'+content+'</main></html>',{status,headers:{...headers,...extra}});
+ return new Response('<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>سامانه عملیاتی کارکنان دیبامدیا</title><style>'+css+'</style><main>'+content+'</main></html>',{status,headers:{...headers,...extra}});
 }
 const message=(text,status,extra={})=>response('<h1>'+esc(text)+'</h1>',status,extra);
 const redirect=(path,extra={})=>new Response(null,{status:303,headers:{...headers,Location:path,...extra}});
-const login=(text='',status=200,extra={})=>response((text?'<p role="alert">'+esc(text)+'</p>':'')+staffLoginView({includeAdminLink:false})+'<p class="login"><a href="/staff/manage">ورود مدیر آزمایشی</a> · <a href="/staff/manage/claim">دریافت یک‌بارمصرف کلید مدیر</a></p>',status,extra);
+const login=(text='',status=200,extra={})=>response((text?'<p role="alert">'+esc(text)+'</p>':'')+staffLoginView({includeAdminLink:false})+'<p class="login"><a href="/staff/manage">ورود مدیر سامانه</a> · <a href="/staff/manage/claim">دریافت یک‌بارمصرف کلید مدیر</a></p>',status,extra);
 function sameOrigin(request,url){
  return request.method==='POST'&&request.headers.get('Origin')===url.origin&&url.protocol==='https:';
 }
@@ -75,7 +76,7 @@ async function dashboard(db,user){
  const scoped='<nav class="quick"><a href="/staff/reports">گزارش‌ها و سررسیدها</a></nav>'+await recordDashboard(db,user)+businessLinks(user)+(mediaAllowed(user)?'<p><a href="/staff/media">کتابخانه و بارگذاری رسانه</a></p>':'');
  const project=await staffProjectView(db,user);
  const publicDocs='<p><a href="https://dibamedia-site.tarkhani-saeid.workers.dev/documents/" rel="noreferrer">اسناد عمومی، راهبرد و شرایط عضویت</a></p>';
- return response('<header><div><strong>دیبامدیا | محیط کار</strong><br><small>'+esc(user.email)+'</small></div><form method="post" action="/staff/logout"><input type="hidden" name="csrf" value="'+esc(user.csrf)+'"><button>خروج</button></form></header><h1>'+esc(spec.title)+'</h1><p>'+esc(spec.description)+'</p><small>شمارش داده‌های آزمایشی؛ نه آمار سایت اصلی</small><div class="cards">'+cards.join('')+'</div>'+scoped+(canUseWork(user)?'<p><a href="/staff/work">ورود به کارتابل شخصی</a></p>':'') +'<p>'+recordsLinks(user)+'</p>' +publicDocs+project+(maySeeProject(user)?'<p><a href="/staff/project">همه گزارش‌های پروژه</a></p>':'')+'<small>آمار و پرونده‌های مجاز؛ داده‌ها فقط در staging ثبت می‌شوند.</small>');
+ return response('<header><div><strong>دیبامدیا | محیط کار</strong><br><small>'+esc(user.email)+'</small></div><form method="post" action="/staff/logout"><input type="hidden" name="csrf" value="'+esc(user.csrf)+'"><button>خروج</button></form></header><h1>'+esc(spec.title)+'</h1><p>'+esc(spec.description)+'</p><small>شاخص‌های ثبت‌شده در سامانه داخلی</small><div class="cards">'+cards.join('')+'</div>'+scoped+(canUseWork(user)?'<p><a href="/staff/work">ورود به کارتابل شخصی</a></p>':'') +'<p>'+recordsLinks(user)+'</p>' +publicDocs+project+(maySeeProject(user)?'<p><a href="/staff/project">همه گزارش‌های پروژه</a></p>':'')+'<small>داده‌های ثبت‌شده در سامانه داخلی ذخیره می‌شوند.</small>');
 }
 export async function staffPreview(request,env){
  const url=new URL(request.url);
@@ -99,7 +100,7 @@ export async function staffPreview(request,env){
  const detailMatch=path.match(/^\/staff\/work\/([0-9a-f-]{36})(?:\/(transition|assign))?$/);
  const workRoute=path==='/staff/work'||path==='/staff/work/create'||(detailMatch&&validWorkId(detailMatch[1]));
  if((!['/staff','/staff/login','/staff/forgot','/staff/logout','/staff/project'].includes(path)&&!workRoute&&!recordMatch&&!mediaMatch&&!businessMatch&&!reportRoute)||url.search)return message('صفحه یافت نشد',404);
- if(path==='/staff/forgot'){return method==='GET'?response('<article class="login"><h1>بازیابی رمز عبور</h1><p>در این نسخه مدیر سامانه می‌تواند رمز جدید برای شما تعیین کند. از مدیر دیبامدیا درخواست بازنشانی کنید؛ نیازی به ارسال رمز قبلی نیست.</p><p>ارسال خودکار کد هنوز فعال نیست.</p><a href="/staff/login">بازگشت به ورود</a></article>'):message('روش نامعتبر',405,{Allow:'GET'});}
+ if(path==='/staff/forgot'){return method==='GET'?response('<article class="login"><h1>بازیابی رمز عبور</h1><p>مدیر سامانه می‌تواند رمز جدید برای شما تعیین کند. از مدیر دیبامدیا درخواست بازنشانی کنید؛ نیازی به ارسال رمز قبلی نیست.</p><p>ارسال خودکار کد هنوز فعال نیست.</p><a href="/staff/login">بازگشت به ورود</a></article>'):message('روش نامعتبر',405,{Allow:'GET'});}
  if(reportRoute&&method!=='GET')return message('روش نامعتبر',405,{Allow:'GET'});
  if(path==='/staff/project'&&method!=='GET')return message('روش نامعتبر',405,{Allow:'GET'});
  if(recordMatch){const action=recordMatch[2];const expected=action&&(action==='create'||(action.includes('/')&&!action.endsWith('/preview')))?'POST':'GET';if(method!==expected)return message('روش نامعتبر',405,{Allow:expected});}
@@ -123,7 +124,7 @@ export async function staffPreview(request,env){
    return login('ورود موقتاً در دسترس نیست.',503);
   }
   const user=await staffIdentity(db,request);
-  if(!user)return method==='GET'?redirect('/staff/login'):message('ورود لازم است',403);
+  if(!user||await archivedStaff(db,user.id))return method==='GET'?redirect('/staff/login'):message('ورود لازم است',403);
   if(!Object.hasOwn(dashboards,user.role))return message('دسترسی غیرمجاز',403);
   if(path==='/staff/logout'){
    let data;

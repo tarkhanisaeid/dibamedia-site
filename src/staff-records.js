@@ -1,3 +1,4 @@
+import {notArchived} from './staff-operational.js';
 // RC3.20: isolated staging records. No production tables or bindings are used.
 import {validWorkId} from './staff-work.js';
 export const recordsSchema=[
@@ -7,11 +8,11 @@ export const recordsSchema=[
 ];
 const specs=Object.freeze({
  members:{title:'اعضا و درخواست عضویت',role:'commercial_manager',states:['new','review','accepted','declined']},
- contracts:{title:'قراردادها و تعهدات نمونه',role:'commercial_manager',states:['draft','review','ready','closed']},
- catalog:{title:'محصولات و IP آزمایشی',role:'content_manager',states:['draft','published','withdrawn'],published:true},
- content:{title:'محتوا و اخبار آزمایشی',role:'content_manager',states:['draft','published','withdrawn'],published:true}
+ contracts:{title:'قراردادها و تعهدات',role:'commercial_manager',states:['draft','review','ready','closed']},
+ catalog:{title:'محصولات و IP',role:'content_manager',states:['draft','published','withdrawn'],published:true},
+ content:{title:'محتوا و اخبار',role:'content_manager',states:['draft','published','withdrawn'],published:true}
 });
-const labels={new:'جدید',review:'در حال بررسی',accepted:'پذیرفته‌شده آزمایشی',declined:'ردشده آزمایشی',draft:'پیش‌نویس',ready:'آماده بررسی توافق',closed:'بسته‌شده',published:'منتشرشده فقط در staging',withdrawn:'لغو انتشار آزمایشی'};
+const labels={new:'جدید',review:'در حال بررسی',accepted:'پذیرفته‌شده',declined:'ردشده',draft:'پیش‌نویس',ready:'آماده بررسی توافق',closed:'بسته‌شده',published:'منتشرشده در سامانه داخلی',withdrawn:'لغو انتشار'};
 const getSpec=k=>Object.hasOwn(specs,k)?specs[k]:null;
 const valid=u=>u&&validWorkId(u.id)&&/^[a-f0-9]{64}$/.test(u.sessionDigest||'');
 const live="EXISTS (SELECT 1 FROM admin_staff_sessions s JOIN admin_staff a ON a.id=s.staff_id WHERE s.token_digest=? AND s.staff_id=? AND s.revoked_at IS NULL AND datetime(s.expires_at)>CURRENT_TIMESTAMP AND a.status='active' AND a.role=?)";
@@ -25,10 +26,10 @@ export function recordsLinks(u){return Object.keys(specs).filter(k=>canReadRecor
 export async function recordsView(db,u,k){
  if(!canReadRecords(u,k))return null;
  const spec=getSpec(k),write=canWriteRecords(u,k);
- const rows=(await db.prepare("SELECT id,title,description,state,revision FROM staging_records WHERE kind=? AND "+live+(write?" AND owner_id=?":" AND state='published'")+" ORDER BY updated_at DESC,id LIMIT 100").bind(k,...args(u),...(write?[u.id]:[])).all()).results;
+ const rows=(await db.prepare("SELECT id,title,description,state,revision FROM staging_records WHERE kind=? AND "+live+(write?" AND owner_id=?":" AND state='published' AND "+notArchived('staging_records.owner_id'))+" ORDER BY updated_at DESC,id LIMIT 100").bind(k,...args(u),...(write?[u.id]:[])).all()).results;
  const base='/staff/records/'+k,csrf=hidden('csrf',u.csrf);
- const create=write?'<article><h2>ثبت پرونده آزمایشی</h2><form method="post" action="'+base+'/create">'+csrf+'<label>عنوان<input name="title" maxlength="120" required></label><label>شرح نمونه<textarea name="description" maxlength="1000" required></textarea></label><button>ثبت</button></form></article>':'';
- return '<p><a href="/staff">بازگشت به داشبورد</a></p><h1>'+esc(spec.title)+'</h1>'+(k==='content'&&write?'<p><a href="/staff/media">کتابخانه رسانه</a></p>':'')+'<p>فقط داده آزمایشی؛ هیچ تغییری در سایت اصلی ایجاد نمی‌شود.</p>'+create+rows.map(r=>'<article><h2>'+(write?'<a href="'+base+'/'+esc(r.id)+'">'+esc(r.title)+'</a>':esc(r.title))+'</h2>'+(k==='content'&&!write?'<p><a href="'+base+'/'+esc(r.id)+'/preview">مطالعه محتوا</a></p>':'')+'<p class="work-summary">'+esc(r.description)+'</p><p>'+esc(labels[r.state])+'</p>'+(write?'<form method="post" action="'+base+'/'+esc(r.id)+'/state">'+csrf+hidden('revision',r.revision)+'<label>وضعیت<select name="state">'+spec.states.filter(x=>x!==r.state).map(x=>'<option value="'+x+'">'+esc(labels[x])+'</option>').join('')+'</select></label><button>تغییر وضعیت</button></form>':'')+'</article>').join('')+(rows.length?'':'<p>هنوز پرونده‌ای ثبت نشده است.</p>');
+ const create=write?'<article><h2>ثبت پرونده</h2><form method="post" action="'+base+'/create">'+csrf+'<label>عنوان<input name="title" maxlength="120" required></label><label>شرح پرونده<textarea name="description" maxlength="1000" required></textarea></label><button>ثبت</button></form></article>':'';
+ return '<p><a href="/staff">بازگشت به داشبورد</a></p><h1>'+esc(spec.title)+'</h1>'+(k==='content'&&write?'<p><a href="/staff/media">کتابخانه رسانه</a></p>':'')+'<p>اطلاعات ثبت‌شده در سامانه داخلی ذخیره می‌شود. انتشار داخلی، سایت عمومی را تغییر نمی‌دهد.</p>'+create+rows.map(r=>'<article><h2>'+(write?'<a href="'+base+'/'+esc(r.id)+'">'+esc(r.title)+'</a>':esc(r.title))+'</h2>'+(k==='content'&&!write?'<p><a href="'+base+'/'+esc(r.id)+'/preview">مطالعه محتوا</a></p>':'')+'<p class="work-summary">'+esc(r.description)+'</p><p>'+esc(labels[r.state])+'</p>'+(write?'<form method="post" action="'+base+'/'+esc(r.id)+'/state">'+csrf+hidden('revision',r.revision)+'<label>وضعیت<select name="state">'+spec.states.filter(x=>x!==r.state).map(x=>'<option value="'+x+'">'+esc(labels[x])+'</option>').join('')+'</select></label><button>تغییر وضعیت</button></form>':'')+'</article>').join('')+(rows.length?'':'<p>هنوز پرونده‌ای ثبت نشده است.</p>');
 }
 export async function createRecord(db,u,k,input){
  if(!canWriteRecords(u,k))return false;
@@ -55,11 +56,11 @@ export async function recordDashboard(db,u){
  const out=[];
  for(const k of keys){
   const write=canWriteRecords(u,k);
-  const rows=(await db.prepare("SELECT state,COUNT(*) n FROM staging_records WHERE kind=? AND "+live+(write?" AND owner_id=?":" AND state='published'")+" GROUP BY state").bind(k,...args(u),...(write?[u.id]:[])).all()).results;
+  const rows=(await db.prepare("SELECT state,COUNT(*) n FROM staging_records WHERE kind=? AND "+live+(write?" AND owner_id=?":" AND state='published' AND "+notArchived('staging_records.owner_id'))+" GROUP BY state").bind(k,...args(u),...(write?[u.id]:[])).all()).results;
   const n=rows.reduce((a,x)=>a+x.n,0);
   out.push('<article><h3><a href="/staff/records/'+k+'">'+esc(specs[k].title)+'</a></h3><strong class="value">'+esc(n.toLocaleString('fa-IR'))+'</strong>'+rows.map(x=>'<p>'+esc(labels[x.state])+' · '+esc(x.n.toLocaleString('fa-IR'))+'</p>').join('')+'</article>');
  }
- return '<h2>پرونده‌های واقعی ثبت‌شده در محیط آزمایشی (دامنه مجاز شما)</h2><div class="cards">'+out.join('')+'</div>';
+ return '<h2>پرونده‌های ثبت‌شده (دامنه مجاز شما)</h2><div class="cards">'+out.join('')+'</div>';
 }
 
 // The same revision lock and transaction marker used for state changes

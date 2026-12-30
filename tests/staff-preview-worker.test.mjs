@@ -1,3 +1,4 @@
+import {operationalSchema} from '../src/staff-operational.js';
 import {businessSchema} from '../src/staff-business.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,7 +18,7 @@ const actor={email:'dibamedia-admin',role:'admin'};
 function fixture(){
  const sql=new DatabaseSync(':memory:');
  sql.exec('PRAGMA foreign_keys=ON');
- for(const stmt of [...staffSchema,...staffWorkSchema,...recordsSchema,...projectSchema,...ownerClaimSchema,...extensionSchema,...businessSchema])sql.exec(stmt);
+ for(const stmt of [...staffSchema,...staffWorkSchema,...recordsSchema,...projectSchema,...ownerClaimSchema,...extensionSchema,...businessSchema,...operationalSchema])sql.exec(stmt);
  // Minimal tables mirroring the columns observed in production source.
  sql.exec(`
  CREATE TABLE ip_catalog(status TEXT, private_notes TEXT);
@@ -422,7 +423,7 @@ test('RC3.21 owner project journal, role-specific dashboard and write guards',as
  const mc=await login(env,m),vc=await login(env,v);
  const dash=await worker.fetch(get('/staff',mc),env);assert.equal(dash.status,200);const html=await dash.text();
  assert.match(html,/Verified milestone &lt;script&gt;/);assert.doesNotMatch(html,/<script>/);
- assert.match(html,/پرونده‌های واقعی ثبت‌شده/);
+ assert.match(html,/پرونده‌های ثبت‌شده/);
  assert.equal((await worker.fetch(get('/staff/project',vc),env)).status,403);
  assert.equal((await worker.fetch(post('/staff/manage/project',data,mc),env)).status,403);
  assert.equal((await worker.fetch(get('/staff/project'),env)).status,303);
@@ -621,5 +622,30 @@ test('RC3.28 normal staff identifiers require explicit isolated pilot flag',asyn
  const staff=await login(pilot,{email:d.email,key:d.password});
  assert.equal((await worker.fetch(get('/staff/reports',staff),pilot)).status,200);
  assert.equal((await worker.fetch(get('/staff/reports/finance.csv',staff),pilot)).status,403);
+ }finally{f.sql.close();}
+});
+test('RC3.29 archives QA without deleting; published sample records, owner totals and archive account actions excluded',async()=>{
+ const f=fixture();try{
+ const c=await provision(f.db,'content_manager','archive'),v=await provision(f.db,'viewer','operational');
+ const cc=await login(f.env,c),vc=await login(f.env,v);
+ const csrf=(await (await worker.fetch(get('/staff',cc),f.env)).text()).match(/name="csrf" value="([^"]+)"/)[1];
+ await worker.fetch(post('/staff/records/content/create',{csrf,title:'ARCHIVED_SAMPLE',description:'Private sample content'},cc),f.env);
+ const row=f.sql.prepare("SELECT id FROM staging_records WHERE title='ARCHIVED_SAMPLE'").get();
+ await worker.fetch(post('/staff/records/content/'+row.id+'/state',{csrf,revision:'1',state:'published'},cc),f.env);
+ assert.match(await (await worker.fetch(get('/staff/records/content',vc),f.env)).text(),/ARCHIVED_SAMPLE/);
+ f.sql.prepare('INSERT INTO staging_archived_staff(staff_id) VALUES(?)').run(c.id);
+ assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM staging_records WHERE id=?').get(row.id).n,1);
+ assert.equal((await worker.fetch(get('/staff',cc),f.env)).status,303);
+ assert.doesNotMatch(await (await worker.fetch(get('/staff/records/content',vc),f.env)).text(),/ARCHIVED_SAMPLE/);
+ assert.doesNotMatch(await (await worker.fetch(get('/staff/reports/records.csv',vc),f.env)).text(),/ARCHIVED_SAMPLE/);
+ assert.equal((await worker.fetch(get('/staff/records/content/'+row.id+'/preview',vc),f.env)).status,404);
+ const env={...f.env,STAFF_STAGING_ADMIN_KEY:'a'.repeat(64),STAFF_PILOT_REAL_ACCOUNTS:'1'};
+ const admin=await worker.fetch(post('/staff/manage/login',{key:env.STAFF_STAGING_ADMIN_KEY}),env);
+ const ac=admin.headers.get('Set-Cookie').split(';')[0];
+ const page=await (await worker.fetch(get('/staff/manage',ac),env)).text();
+ assert.doesNotMatch(page,new RegExp(c.email));assert.match(page,/حساب‌های بایگانی‌شده آزمون: 1/);
+ const token=page.match(/name="csrf" value="([^"]+)"/)[1];
+ assert.equal((await worker.fetch(post('/staff/manage/disable',{csrf:token,id:c.id,revision:'2'},ac),env)).status,404);
+ assert.equal((await worker.fetch(get('/staff/manage/project',ac),env)).status,200);
  }finally{f.sql.close();}
 });

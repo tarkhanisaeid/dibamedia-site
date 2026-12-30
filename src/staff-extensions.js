@@ -1,3 +1,4 @@
+import {notArchived} from './staff-operational.js';
 // RC3.26: contract administration, bilingual content and bounded media library.
 // All data is in the existing isolated staging database.
 import {validWorkId} from './staff-work.js';
@@ -73,7 +74,7 @@ export async function extensionView(db,u,k,id){
  const p=parse(row.payload),base='/staff/records/'+k+'/'+id,fields=hidden('csrf',u.csrf)+hidden('revision',row.revision);
  let form='';
  if(k==='contracts'){
-  form=input('party','طرف قرارداد',p.party,'text',160)+input('number','شماره قرارداد',p.number,'text',80)+input('start','تاریخ آغاز',p.start,'date')+input('end','تاریخ پایان',p.end,'date')+select('currency','واحد مبلغ',currencies,p.currency||'IRT')+input('amount','ارزش توافق (عدد صحیح)',p.amount||'0','number')+area('notes','دامنه همکاری و شروط نمونه',p.notes,3000)+input('document_url','پیوند محفوظ سند (اختیاری)',p.document_url,'url',1000)+(p.document_url?'<p><a rel="noopener noreferrer" href="'+esc(p.document_url)+'">مشاهده سند پیوست</a></p>':'');
+  form=input('party','طرف قرارداد',p.party,'text',160)+input('number','شماره قرارداد',p.number,'text',80)+input('start','تاریخ آغاز',p.start,'date')+input('end','تاریخ پایان',p.end,'date')+select('currency','واحد مبلغ',currencies,p.currency||'IRT')+input('amount','ارزش توافق (عدد صحیح)',p.amount||'0','number')+area('notes','دامنه همکاری و شروط',p.notes,3000)+input('document_url','پیوند محفوظ سند (اختیاری)',p.document_url,'url',1000)+(p.document_url?'<p><a rel="noopener noreferrer" href="'+esc(p.document_url)+'">مشاهده سند پیوست</a></p>':'');
  }else{
   const media=await mediaList(db,u);
   form=input('title_fa','عنوان فارسی',p.title_fa,'text',160)+area('body_fa','متن فارسی',p.body_fa)+input('title_en','English title',p.title_en,'text',160)+area('body_en','English body',p.body_en)+select('section','نوع محتوا',sections,p.section||'news')+select('asset','رسانه مرتبط',[['','بدون رسانه'],...media.filter(m=>!m.archived||m.id===p.asset).map(m=>[m.id,m.title+(m.archived?' (بایگانی)':'')])],p.asset||'')+'<p><a href="/staff/media">مدیریت کتابخانه رسانه</a> · <a href="'+base+'/preview">پیش‌نمایش دوزبانه</a></p>';
@@ -87,20 +88,20 @@ export async function extensionView(db,u,k,id){
 }
 export async function previewContent(db,u,id){
  if(!validWorkId(id)||!canReadRecords(u,'content'))return null;
- const row=await db.prepare("SELECT r.title,r.description,r.state,r.owner_id,d.payload FROM staging_records r LEFT JOIN staging_record_details d ON d.record_id=r.id WHERE r.id=? AND r.kind='content' AND (r.owner_id=? OR r.state='published') AND "+live).bind(id,u.id,...args(u)).first();
+ const row=await db.prepare("SELECT r.title,r.description,r.state,r.owner_id,d.payload FROM staging_records r LEFT JOIN staging_record_details d ON d.record_id=r.id WHERE r.id=? AND r.kind='content' AND (r.owner_id=? OR r.state='published') AND "+notArchived('r.owner_id')+" AND "+live).bind(id,u.id,...args(u)).first();
  if(!row)return null;const p=parse(row.payload);
  let cover='';
  if(p.asset){
   const a=await db.prepare("SELECT id,title,alt_fa,alt_en,mime,url FROM staging_media_assets WHERE id=? AND owner_id=?").bind(p.asset,row.owner_id).first();
   if(a)cover=a.url?'<p><a rel="noopener noreferrer" href="'+esc(a.url)+'">مشاهده رسانه: '+esc(a.title)+'</a></p>':'<img loading="lazy" style="max-width:100%;max-height:360px" src="/staff/media/'+esc(a.id)+'" alt="'+esc(a.alt_fa)+'">';
  }
- return '<p><a href="/staff/records/content">بازگشت</a></p><h1>پیش‌نمایش محتوا (فقط آزمایشی)</h1>'+cover+'<article lang="fa" dir="rtl"><h2>'+esc(p.title_fa||row.title)+'</h2><p class="work-summary">'+esc(p.body_fa||row.description)+'</p></article>'+(p.title_en?'<article lang="en" dir="ltr"><h2>'+esc(p.title_en)+'</h2><p class="work-summary">'+esc(p.body_en)+'</p></article>':'<p>نسخه انگلیسی هنوز ثبت نشده است.</p>');
+ return '<p><a href="/staff/records/content">بازگشت</a></p><h1>پیش‌نمایش محتوا (انتشار داخلی)</h1>'+cover+'<article lang="fa" dir="rtl"><h2>'+esc(p.title_fa||row.title)+'</h2><p class="work-summary">'+esc(p.body_fa||row.description)+'</p></article>'+(p.title_en?'<article lang="en" dir="ltr"><h2>'+esc(p.title_en)+'</h2><p class="work-summary">'+esc(p.body_en)+'</p></article>':'<p>نسخه انگلیسی هنوز ثبت نشده است.</p>');
 }
 export const mediaAllowed=u=>u?.role==='content_manager'&&validWorkId(u.id);
 export async function mediaView(db,u){
  if(!mediaAllowed(u))return null;
  const rows=await mediaList(db,u),csrf=hidden('csrf',u.csrf);
- return '<p><a href="/staff">بازگشت به داشبورد</a> · <a href="/staff/records/content">محتوا</a></p><h1>کتابخانه رسانه</h1><p>تصویر JPEG/PNG/WebP حداکثر ۲۵۶ کیلوبایت، یا ثبت نشانی HTTPS فایل‌های بزرگ. فقط آزمایشی؛ حداکثر ۱۰۰ رسانه در کل محیط.</p><article><h2>بارگذاری تصویر</h2><form method="post" action="/staff/media/upload" enctype="multipart/form-data">'+csrf+input('title','عنوان')+input('alt_fa','توضیح فارسی','', 'text',200)+input('alt_en','English alt','', 'text',200)+'<label>فایل<input type="file" name="file" accept="image/png,image/jpeg,image/webp" required></label><button>بارگذاری</button></form></article><article><h2>ثبت رسانه با پیوند</h2><form method="post" action="/staff/media/link">'+csrf+input('title','عنوان')+input('alt_fa','توضیح فارسی','', 'text',200)+input('alt_en','English alt','', 'text',200)+input('url','نشانی HTTPS','','url',1000)+'<button>ثبت پیوند</button></form></article>'+rows.map(a=>'<article><h2>'+esc(a.title)+'</h2>'+(a.url?'<a rel="noopener noreferrer" href="'+esc(a.url)+'">مشاهده پیوند</a>':'<img style="max-width:220px;max-height:160px" loading="lazy" alt="'+esc(a.alt_fa)+'" src="/staff/media/'+esc(a.id)+'">')+'<p>'+esc(a.alt_fa)+' · '+esc(a.alt_en)+'</p><form method="post" action="/staff/media/edit">'+csrf+hidden('id',a.id)+hidden('revision',a.revision)+input('title','عنوان',a.title)+input('alt_fa','توضیح فارسی',a.alt_fa,'text',200)+input('alt_en','English alt',a.alt_en,'text',200)+select('archived','وضعیت',[['0','فعال'],['1','بایگانی']],String(a.archived))+'<button>ذخیره تغییرات</button></form></article>').join('');
+ return '<p><a href="/staff">بازگشت به داشبورد</a> · <a href="/staff/records/content">محتوا</a></p><h1>کتابخانه رسانه</h1><p>تصویر JPEG/PNG/WebP حداکثر ۲۵۶ کیلوبایت، یا ثبت نشانی HTTPS فایل‌های بزرگ. فقط داخلی؛ حداکثر ۱۰۰ رسانه در کل محیط.</p><article><h2>بارگذاری تصویر</h2><form method="post" action="/staff/media/upload" enctype="multipart/form-data">'+csrf+input('title','عنوان')+input('alt_fa','توضیح فارسی','', 'text',200)+input('alt_en','English alt','', 'text',200)+'<label>فایل<input type="file" name="file" accept="image/png,image/jpeg,image/webp" required></label><button>بارگذاری</button></form></article><article><h2>ثبت رسانه با پیوند</h2><form method="post" action="/staff/media/link">'+csrf+input('title','عنوان')+input('alt_fa','توضیح فارسی','', 'text',200)+input('alt_en','English alt','', 'text',200)+input('url','نشانی HTTPS','','url',1000)+'<button>ثبت پیوند</button></form></article>'+rows.map(a=>'<article><h2>'+esc(a.title)+'</h2>'+(a.url?'<a rel="noopener noreferrer" href="'+esc(a.url)+'">مشاهده پیوند</a>':'<img style="max-width:220px;max-height:160px" loading="lazy" alt="'+esc(a.alt_fa)+'" src="/staff/media/'+esc(a.id)+'">')+'<p>'+esc(a.alt_fa)+' · '+esc(a.alt_en)+'</p><form method="post" action="/staff/media/edit">'+csrf+hidden('id',a.id)+hidden('revision',a.revision)+input('title','عنوان',a.title)+input('alt_fa','توضیح فارسی',a.alt_fa,'text',200)+input('alt_en','English alt',a.alt_en,'text',200)+select('archived','وضعیت',[['0','فعال'],['1','بایگانی']],String(a.archived))+'<button>ذخیره تغییرات</button></form></article>').join('');
 }
 const maxBytes=256*1024;
 export async function boundedMultipart(request){
@@ -129,12 +130,12 @@ export async function addMedia(db,u,d,uploaded=false){
  }else{
   try{const v=new URL(d.url);if(v.protocol!=='https:'||v.username||v.password||v.href.length>1000)return false;url=v.href}catch{return false}
  }
- const r=await db.prepare("INSERT INTO staging_media_assets(id,owner_id,title,alt_fa,alt_en,mime,body,url,byte_size) SELECT ?,?,?,?,?,?,?,?,? WHERE "+live+" AND (SELECT COUNT(*) FROM staging_media_assets)<100").bind(crypto.randomUUID(),u.id,title,fa,en,mime,body,url,size,...args(u)).run();
+ const r=await db.prepare("INSERT INTO staging_media_assets(id,owner_id,title,alt_fa,alt_en,mime,body,url,byte_size) SELECT ?,?,?,?,?,?,?,?,? WHERE "+live+" AND (SELECT COUNT(*) FROM staging_media_assets WHERE "+notArchived('staging_media_assets.owner_id')+")<100").bind(crypto.randomUUID(),u.id,title,fa,en,mime,body,url,size,...args(u)).run();
  return r.meta.changes===1;
 }
 export async function mediaBinary(db,u,id){
  if(!validWorkId(id)||!canReadRecords(u,'content'))return null;
- const r=await db.prepare("SELECT a.mime,a.body FROM staging_media_assets a WHERE a.id=? AND a.mime IN ('image/png','image/jpeg','image/webp') AND (a.owner_id=? OR EXISTS (SELECT 1 FROM staging_records r JOIN staging_record_details d ON r.id=d.record_id WHERE r.kind='content' AND r.state='published' AND r.owner_id=a.owner_id AND json_extract(d.payload,'$.asset')=a.id)) AND "+live).bind(id,u.id,...args(u)).first();
+ const r=await db.prepare("SELECT a.mime,a.body FROM staging_media_assets a WHERE a.id=? AND a.mime IN ('image/png','image/jpeg','image/webp') AND "+notArchived('a.owner_id')+" AND (a.owner_id=? OR EXISTS (SELECT 1 FROM staging_records r JOIN staging_record_details d ON r.id=d.record_id WHERE r.kind='content' AND r.state='published' AND r.owner_id=a.owner_id AND json_extract(d.payload,'$.asset')=a.id)) AND "+live).bind(id,u.id,...args(u)).first();
  if(!r)return null;return new Response(Uint8Array.from(atob(r.body),x=>x.charCodeAt(0)),{headers:{'Content-Type':r.mime,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'"}});
 }
 
