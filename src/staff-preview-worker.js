@@ -1,3 +1,4 @@
+import {staffRecovery} from './staff-recovery.js';
 import {archivedStaff} from './staff-operational.js';
 import {operationalCards,reportAllowed,reportView,reportCsv} from './staff-reporting.js';
 import {businessAllowed,businessFields,businessLinks,businessView,businessAction} from './staff-business.js';
@@ -100,7 +101,7 @@ export async function staffPreview(request,env){
  const detailMatch=path.match(/^\/staff\/work\/([0-9a-f-]{36})(?:\/(transition|assign))?$/);
  const workRoute=path==='/staff/work'||path==='/staff/work/create'||(detailMatch&&validWorkId(detailMatch[1]));
  if((!['/staff','/staff/login','/staff/forgot','/staff/logout','/staff/project'].includes(path)&&!workRoute&&!recordMatch&&!mediaMatch&&!businessMatch&&!reportRoute)||url.search)return message('صفحه یافت نشد',404);
- if(path==='/staff/forgot'){return method==='GET'?response('<article class="login"><h1>بازیابی رمز عبور</h1><p>مدیر سامانه می‌تواند رمز جدید برای شما تعیین کند. از مدیر دیبامدیا درخواست بازنشانی کنید؛ نیازی به ارسال رمز قبلی نیست.</p><p>ارسال خودکار کد هنوز فعال نیست.</p><a href="/staff/login">بازگشت به ورود</a></article>'):message('روش نامعتبر',405,{Allow:'GET'});}
+ if(path==='/staff/forgot')return staffRecovery(request,env,{response,message,redirect,readForm});
  if(reportRoute&&method!=='GET')return message('روش نامعتبر',405,{Allow:'GET'});
  if(path==='/staff/project'&&method!=='GET')return message('روش نامعتبر',405,{Allow:'GET'});
  if(recordMatch){const action=recordMatch[2];const expected=action&&(action==='create'||(action.includes('/')&&!action.endsWith('/preview')))?'POST':'GET';if(method!==expected)return message('روش نامعتبر',405,{Allow:expected});}
